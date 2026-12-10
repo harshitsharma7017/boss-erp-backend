@@ -12,7 +12,9 @@ Rules:
 - `src/contract/` depends only on zod and imports nothing from outside the folder.
   Settings and notification constants live in `src/domain/`.
 - Roster cover, 48-hour and weekly-off logic lives only in the rules engine (here, never in the web app).
-- Never return phone numbers from buddy or feed endpoints.
+- Never return phone numbers from buddy or feed endpoints (phone is an optional contact only).
+- Sign-in is email + password (argon2id). No public sign-up: staff create users and hand over the
+  one-time temporary password. Seeded users share `SEED_PASSWORD` (see `.env.example`).
 - Every task has acceptance criteria in `../docs`; write tests for them.
 - Delegate design and planning to architect, coding to implementer, bugs to debugger
   (`.claude/agents/`).
@@ -24,6 +26,6 @@ Rules:
   (`brew services start|stop mongodb/brew/mongodb-community@8.0`). Do not also run `npm run dev:db`:
   it uses the same port. Tests use an in-memory MongoDB and never touch it.
 - `npm run dev:db` in-process MongoDB 8.0 replica set on :27017 (data in .dev-db), for machines without the local install
-- `npm run seed` resets the dev database and inserts the QA data
+- `npm run seed` resets the dev database and inserts the QA data (logins like owner@boss.local, password from `SEED_PASSWORD`)
 - `npm run dev` API on :4000 (reads `.env`)
 - `npm run lint`, `format:check`, `typecheck`, `test`, `build` are the CI gates

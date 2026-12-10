@@ -5,7 +5,7 @@ role-based React PWA (owner, admin, trainer, member) that lives in the sibling r
 [`boss-erp-frontend`](../boss-erp-frontend). Requirements and design documents are in the plain
 folder `../docs` (not under version control).
 
-Status: Sprint 0. Auth (phone OTP), RBAC, CSRF, audit log, seed data and CORS/cookie config are in place.
+Status: Sprint 0. Auth (email + password), RBAC, CSRF, audit log, seed data and CORS/cookie config are in place.
 
 ## Prerequisites
 
@@ -63,17 +63,17 @@ npm run dev               # API on http://localhost:4000
 
 See `.env.example`. Validated with zod in `src/config/env.ts`.
 
-| Variable         | Purpose                                                                     |
-| ---------------- | --------------------------------------------------------------------------- |
-| `NODE_ENV`       | `development`, `test` or `production`                                       |
-| `PORT`           | API port, default 4000                                                      |
-| `MONGODB_URI`    | Mongo connection string (replica set)                                       |
-| `JWT_SECRET`     | At least 32 characters                                                      |
-| `OTP_DEV_CODE`   | Fixed 6-digit OTP for dev and e2e. Refused in production                    |
-| `MEDIA_BASE_URL` | Where seeded feed images are served from                                    |
-| `WEB_ORIGINS`    | Comma-separated CORS allowlist of web origins (credentials allowed)         |
-| `COOKIE_DOMAIN`  | Optional parent domain for the session and CSRF cookies, e.g. `.example.in` |
-| `COOKIE_SECURE`  | `true` or `false`; default true in production, false otherwise              |
+| Variable         | Purpose                                                                       |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `NODE_ENV`       | `development`, `test` or `production`                                         |
+| `PORT`           | API port, default 4000                                                        |
+| `MONGODB_URI`    | Mongo connection string (replica set)                                         |
+| `JWT_SECRET`     | At least 32 characters                                                        |
+| `SEED_PASSWORD`  | Password for every seeded user (`npm run seed` only; seed refuses production) |
+| `MEDIA_BASE_URL` | Where seeded feed images are served from                                      |
+| `WEB_ORIGINS`    | Comma-separated CORS allowlist of web origins (credentials allowed)           |
+| `COOKIE_DOMAIN`  | Optional parent domain for the session and CSRF cookies, e.g. `.example.in`   |
+| `COOKIE_SECURE`  | `true` or `false`; default true in production, false otherwise                |
 
 ## Working with the frontend
 
@@ -88,16 +88,20 @@ See `.env.example`. Validated with zod in `src/config/env.ts`.
 
 ## Test accounts
 
-`npm run seed` creates these users. Sign in with the phone and the dev OTP `123456` (`OTP_DEV_CODE`).
+`npm run seed` creates these users, all with the password in `SEED_PASSWORD` (default
+`BossFitness#2026`, see `.env.example`). Sign in with the email and that password.
 
-| Role    | Name  | Phone         |
-| ------- | ----- | ------------- |
-| owner   | Boss  | +919000000001 |
-| admin   | Priya | +919000000002 |
-| trainer | Rahul | +919000000011 |
-| member  | Aarav | +919000000021 |
+| Role    | Name  | Email            |
+| ------- | ----- | ---------------- |
+| owner   | Boss  | owner@boss.local |
+| admin   | Priya | admin@boss.local |
+| trainer | Rahul | rahul@boss.local |
+| member  | Aarav | aarav@boss.local |
 
-More trainers and members are in `src/seed/fixtures/users.ts`. All numbers are fake.
+More trainers and members are in `src/seed/fixtures/users.ts`. Other users use their lowercased first name at `@boss.local`. Phone numbers are fake optional contacts.
+
+Accounts are created by staff (owner/admin) through `POST /api/users`, which returns a temporary
+password once; the user must change it at first sign-in. Staff reset forgotten passwords the same way.
 
 ## Layout
 
@@ -117,6 +121,6 @@ fine-grained PAT with Contents: Read-only on this repo only).
 
 ## Privacy rule
 
-Buddy and feed endpoints never return phone numbers or last names. `User.phone` is `select: false`,
+Buddy and feed endpoints never return phone numbers or last names. `User.phone` is an optional contact, `select: false`,
 responses use `publicUserSchema` (id, first name, role), and tests deep-scan response bodies with
 `assertNoPhone()`.
