@@ -16,6 +16,15 @@ jobs:
     env:
       # Pinned so the cached mongod binary matches what tests download (same as mongo:8.0.17 in compose).
       MONGOMS_VERSION: '8.0.17'
+      # Enables the gated BullMQ integration test.
+      REDIS_URL: redis://localhost:6379
+    services:
+      redis:
+        image: redis:8
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
