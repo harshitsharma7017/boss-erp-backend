@@ -7,6 +7,9 @@ export const AUDIT_ACTIONS = [
   'request.decline',
   'post.hide',
   'post.delete',
+  'user.create',
+  'user.reset_password',
+  'user.change_password',
   'user.suspend',
   'user.activate',
 ] as const;

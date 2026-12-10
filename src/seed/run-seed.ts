@@ -1,16 +1,24 @@
 import mongoose from 'mongoose';
+import { hashPassword } from '../lib/password';
 import { User } from '../models/user';
 import { buildFixtures } from './fixtures';
 
+export const DEFAULT_SEED_PASSWORD = 'BossFitness#2026';
+
 /** Drops the connected database and inserts the QA test data (04 QA Test Plan, section 2). */
-export async function runSeed(mediaBaseUrl: string, now = new Date()) {
+export async function runSeed(
+  mediaBaseUrl: string,
+  now = new Date(),
+  password = DEFAULT_SEED_PASSWORD,
+) {
   const f = buildFixtures(mediaBaseUrl, now);
   const db = mongoose.connection.db!;
   await db.dropDatabase();
 
   const { users, ...rest } = f;
   await User.syncIndexes();
-  await User.insertMany(users.map(({ key: _key, ...u }) => u));
+  const passwordHash = await hashPassword(password); // one shared dev password for every user
+  await User.insertMany(users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));
 
   // Collections without Mongoose models yet are written with the native driver (TD-03 field names).
   for (const [name, docs] of Object.entries(rest)) {

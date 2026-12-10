@@ -7,7 +7,8 @@ export interface UserFixture {
   key: string;
   role: Role;
   firstName: string;
-  phone: string; // clearly fake: +9190000000xx
+  email: string; // login: role name for owner/admin, else first name, at boss.local
+  phone: string; // optional contact, clearly fake: +9190000000xx
   gender: 'male' | 'female' | 'other';
   dateOfBirth?: Date;
   status: UserStatus;
@@ -25,6 +26,7 @@ const u = (
   key,
   role,
   firstName,
+  email: `${role === 'owner' || role === 'admin' ? role : firstName.toLowerCase()}@boss.local`,
   phone: `+91900000${String(n).padStart(4, '0')}`,
   gender,
   ...(dob ? { dateOfBirth: new Date(dob) } : {}),

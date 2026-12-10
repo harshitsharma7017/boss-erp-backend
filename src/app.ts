@@ -9,7 +9,6 @@ import type { Env } from './config/env';
 import { createLogger } from './lib/logger';
 import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/error';
-import { ConsoleOtpSender, type OtpSender } from './lib/otp-sender';
 import { authRouter } from './routes/auth';
 import { healthRouter } from './routes/health';
 import { rbacProbeRouter } from './routes/rbac-probe';
@@ -17,14 +16,9 @@ import { rbacProbeRouter } from './routes/rbac-probe';
 export interface AppDeps {
   env: Env;
   logger?: Logger;
-  otpSender?: OtpSender;
 }
 
-export function createApp({
-  env,
-  logger = createLogger(env),
-  otpSender = new ConsoleOtpSender(logger),
-}: AppDeps): Express {
+export function createApp({ env, logger = createLogger(env) }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(pinoHttp({ logger }));
@@ -51,7 +45,7 @@ export function createApp({
   const api = express.Router();
   api.use(csrfProtection);
   api.use(healthRouter);
-  api.use('/auth', authRouter(env, otpSender));
+  api.use('/auth', authRouter(env));
   if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));
   app.use('/api', api);
 

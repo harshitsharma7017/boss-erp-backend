@@ -2,12 +2,11 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { User } from './models/user';
-import { DEV_CODE, PHONES, createUser } from './test/auth-helpers';
+import { TEST_PASSWORD, createUser, emailFor } from './test/auth-helpers';
 import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
 
 const ALLOWED = 'https://app.example.in';
 const env = testEnv({
-  OTP_DEV_CODE: DEV_CODE,
   WEB_ORIGINS: `${ALLOWED}, http://localhost:5173`,
   COOKIE_DOMAIN: '.example.in',
 });
@@ -54,9 +53,12 @@ describe('CORS allowlist', () => {
 
 describe('cookie domain and secure flag', () => {
   const cookies = async (a: typeof app) => {
+    // Set the csrf pair by hand: a Secure cookie would not round-trip over http in an agent.
     const res = await request(a)
-      .post('/api/auth/otp/verify')
-      .send({ phone: PHONES.member, code: DEV_CODE });
+      .post('/api/auth/login')
+      .set('Cookie', 'csrf=t')
+      .set('X-CSRF-Token', 't')
+      .send({ email: emailFor('member'), password: TEST_PASSWORD });
     return res.headers['set-cookie'] as unknown as string[];
   };
 
@@ -70,7 +72,7 @@ describe('cookie domain and secure flag', () => {
   });
 
   it('is host-only and not Secure by default outside production', async () => {
-    const plain = createApp({ env: testEnv({ OTP_DEV_CODE: DEV_CODE }) });
+    const plain = createApp({ env: testEnv() });
     for (const c of await cookies(plain)) {
       expect(c).not.toMatch(/Domain=/i);
       expect(c).not.toMatch(/Secure/i);
@@ -78,7 +80,7 @@ describe('cookie domain and secure flag', () => {
   });
 
   it('honours COOKIE_SECURE=true', async () => {
-    const secure = createApp({ env: testEnv({ OTP_DEV_CODE: DEV_CODE, COOKIE_SECURE: 'true' }) });
+    const secure = createApp({ env: testEnv({ COOKIE_SECURE: 'true' }) });
     for (const c of await cookies(secure)) expect(c).toMatch(/Secure/i);
   });
 

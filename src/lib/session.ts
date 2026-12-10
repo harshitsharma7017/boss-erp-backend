@@ -23,9 +23,9 @@ const key = (env: Pick<Env, 'JWT_SECRET'>) => new TextEncoder().encode(env.JWT_S
 
 export async function signSession(
   env: Pick<Env, 'JWT_SECRET'>,
-  user: { id: string; role: Role },
+  user: { id: string; role: Role; tokenVersion: number },
 ): Promise<string> {
-  return new SignJWT({ role: user.role })
+  return new SignJWT({ role: user.role, ver: user.tokenVersion })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(user.id)
     .setIssuedAt()
@@ -36,11 +36,12 @@ export async function signSession(
 export async function verifySession(
   env: Pick<Env, 'JWT_SECRET'>,
   token: string,
-): Promise<{ sub: string; role: string } | null> {
+): Promise<{ sub: string; role: string; ver: number } | null> {
   try {
     const { payload } = await jwtVerify(token, key(env), { algorithms: ['HS256'] });
-    if (typeof payload.sub !== 'string' || typeof payload.role !== 'string') return null;
-    return { sub: payload.sub, role: payload.role };
+    const { sub, role, ver } = payload;
+    if (typeof sub !== 'string' || typeof role !== 'string' || typeof ver !== 'number') return null;
+    return { sub, role, ver };
   } catch {
     return null;
   }

@@ -1,65 +1,74 @@
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
-import { Router } from 'express';
-import { otpRequestSchema, otpVerifySchema, publicUserSchema } from '../contract';
+import { Router, type Response } from 'express';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
+import { authSessionSchema, changePasswordSchema, loginSchema } from '../contract';
 import type { Env } from '../config/env';
+import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
-import type { OtpSender } from '../lib/otp-sender';
+import {
+  assertAcceptableNewPassword,
+  hashPassword,
+  verifyDummy,
+  verifyPassword,
+} from '../lib/password';
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from '../lib/session';
 import { requireAuth } from '../middleware/auth';
 import { CSRF_COOKIE, csrfCookieOptions, setCsrfCookie } from '../middleware/csrf';
-import { OTP_MAX_ATTEMPTS, Otp } from '../models/otp';
 import { User } from '../models/user';
 
-const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+export const LOGIN_MAX_ATTEMPTS = 10;
+export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
-function hashesMatch(a: string, b: string): boolean {
-  return timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
+interface SessionUser {
+  id: string;
+  firstName: string;
+  role: 'owner' | 'admin' | 'trainer' | 'member';
+  tokenVersion: number;
+  mustChangePassword: boolean;
 }
 
-export function authRouter(env: Env, otpSender: OtpSender): Router {
+async function startSession(env: Env, res: Response, user: SessionUser) {
+  const token = await signSession(env, user);
+  res.cookie(SESSION_COOKIE, token, sessionCookieOptions(env));
+  return authSessionSchema.parse({
+    user: { id: user.id, firstName: user.firstName, role: user.role },
+    mustChangePassword: user.mustChangePassword,
+  });
+}
+
+export function authRouter(env: Env): Router {
   const router = Router();
 
-  // Same response whether or not the phone belongs to a user, so numbers cannot be probed.
-  router.post('/otp/request', async (req, res) => {
-    const { phone } = otpRequestSchema.parse(req.body);
-    const user = await User.findOne({ phone, status: 'active' }).select('_id');
-    if (user) {
-      const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-      await Otp.findOneAndUpdate(
-        { phone },
-        { codeHash: sha256(code), attempts: 0, createdAt: new Date() },
-        { upsert: true },
-      );
-      await otpSender.send(phone, code);
-    }
-    res.json({ ok: true });
+  // In-memory store: counts are per process and reset on restart. Swap in a Redis store once
+  // Redis is wired up (needed anyway if the API runs on more than one instance).
+  const loginLimiter = rateLimit({
+    windowMs: LOGIN_WINDOW_MS,
+    limit: LOGIN_MAX_ATTEMPTS,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) =>
+      `${ipKeyGenerator(req.ip ?? '')}|${String(req.body?.email ?? '')
+        .trim()
+        .toLowerCase()}`,
+    handler: (_req, _res, next) =>
+      next(new HttpError(429, 'Too many attempts. Try again later.', 'rate_limited')),
   });
 
-  router.post('/otp/verify', async (req, res) => {
-    const { phone, code } = otpVerifySchema.parse(req.body);
-    const invalid = () => HttpError.unauthorized('Invalid or expired code');
+  router.post('/login', loginLimiter, async (req, res) => {
+    const { email, password } = loginSchema.parse(req.body);
+    const invalid = () => HttpError.unauthorized('Invalid email or password');
 
-    const user = await User.findOne({ phone });
-    if (!user || user.status !== 'active') throw invalid();
-
-    const devCodeOk =
-      env.NODE_ENV !== 'production' && !!env.OTP_DEV_CODE && code === env.OTP_DEV_CODE;
-    if (!devCodeOk) {
-      // Atomically count the attempt; once 5 are used even the right code is refused.
-      const otp = await Otp.findOneAndUpdate(
-        { phone, attempts: { $lt: OTP_MAX_ATTEMPTS } },
-        { $inc: { attempts: 1 } },
-      );
-      if (!otp || !hashesMatch(otp.codeHash, sha256(code))) throw invalid();
+    const user = await User.findOne({ email }).select('+passwordHash');
+    if (!user || !user.passwordHash) {
+      await verifyDummy(password);
+      throw invalid();
     }
-    await Otp.deleteOne({ phone });
+    const ok = await verifyPassword(user.passwordHash, password);
+    if (!ok || user.status !== 'active') throw invalid();
 
-    const token = await signSession(env, { id: user.id, role: user.role });
-    res.cookie(SESSION_COOKIE, token, sessionCookieOptions(env));
+    const body = await startSession(env, res, user);
     setCsrfCookie(res, env);
-    res.json({
-      user: publicUserSchema.parse({ id: user.id, firstName: user.firstName, role: user.role }),
-    });
+    res.json(body);
   });
 
   // Issues (or re-issues) the readable csrf cookie; the web app calls this on load.
@@ -73,10 +82,39 @@ export function authRouter(env: Env, otpSender: OtpSender): Router {
     res.json({ csrfToken });
   });
 
-  router.get('/me', requireAuth(env), (req, res) => {
-    const { id, firstName, role } = req.user!;
-    res.json({ user: publicUserSchema.parse({ id, firstName, role }) });
+  router.get('/me', requireAuth(env, { allowPasswordChange: true }), (req, res) => {
+    const { id, firstName, role, mustChangePassword } = req.user!;
+    res.json(authSessionSchema.parse({ user: { id, firstName, role }, mustChangePassword }));
   });
+
+  router.post(
+    '/change-password',
+    requireAuth(env, { allowPasswordChange: true }),
+    async (req, res) => {
+      const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
+      const user = await User.findById(req.user!.id).select('+passwordHash');
+      if (!user || !user.passwordHash) throw HttpError.unauthorized();
+      if (!(await verifyPassword(user.passwordHash, currentPassword))) {
+        throw HttpError.badRequest('Current password is incorrect');
+      }
+      assertAcceptableNewPassword(newPassword, user, currentPassword);
+
+      const before = { mustChangePassword: user.mustChangePassword };
+      user.passwordHash = await hashPassword(newPassword);
+      user.mustChangePassword = false;
+      user.tokenVersion += 1; // signs out every other session
+      await user.save();
+      await audit({
+        actorId: user.id,
+        action: 'user.change_password',
+        entity: 'user',
+        entityId: user.id,
+        before,
+        after: { mustChangePassword: false },
+      });
+      res.json(await startSession(env, res, user));
+    },
+  );
 
   router.post('/logout', (_req, res) => {
     const { maxAge: _maxAge, ...clearOptions } = sessionCookieOptions(env);

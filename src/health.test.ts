@@ -30,16 +30,10 @@ describe('GET /api/health', () => {
 describe('env', () => {
   const base = { JWT_SECRET: 'x'.repeat(32) };
 
-  it('refuses OTP_DEV_CODE in production', () => {
-    expect(() => loadEnv({ ...base, NODE_ENV: 'production', OTP_DEV_CODE: '123456' })).toThrow(
-      /OTP_DEV_CODE/,
-    );
-  });
-
-  it('allows OTP_DEV_CODE in development and defaults the port', () => {
-    const env = loadEnv({ ...base, NODE_ENV: 'development', OTP_DEV_CODE: '123456' });
+  it('defaults the port and leaves SEED_PASSWORD optional', () => {
+    const env = loadEnv({ ...base, NODE_ENV: 'development' });
     expect(env.PORT).toBe(4000);
-    expect(env.OTP_DEV_CODE).toBe('123456');
+    expect(env.SEED_PASSWORD).toBeUndefined();
   });
 
   it('requires a long JWT secret', () => {

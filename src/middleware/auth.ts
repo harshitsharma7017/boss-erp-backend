@@ -10,6 +10,7 @@ export interface AuthUser {
   id: string;
   role: Role;
   firstName: string;
+  mustChangePassword: boolean;
 }
 
 declare module 'express-serve-static-core' {
@@ -21,16 +22,33 @@ declare module 'express-serve-static-core' {
 // One generic message for every auth failure, including suspended users.
 const NOT_AUTHENTICATED = 'Not authenticated';
 
-/** Verifies the session cookie and re-reads the user so role changes and suspensions apply at once. */
-export function requireAuth(env: Pick<Env, 'JWT_SECRET'>): RequestHandler {
+/**
+ * Verifies the session cookie and re-reads the user so role changes and suspensions apply at once.
+ * While mustChangePassword is set, only routes passing allowPasswordChange get through.
+ */
+export function requireAuth(
+  env: Pick<Env, 'JWT_SECRET'>,
+  opts: { allowPasswordChange?: boolean } = {},
+): RequestHandler {
   return async (req, _res, next) => {
     const token = req.cookies?.[SESSION_COOKIE];
     if (typeof token !== 'string') throw HttpError.unauthorized(NOT_AUTHENTICATED);
     const session = await verifySession(env, token);
     if (!session || !isValidObjectId(session.sub)) throw HttpError.unauthorized(NOT_AUTHENTICATED);
     const user = await User.findById(session.sub);
-    if (!user || user.status !== 'active') throw HttpError.unauthorized(NOT_AUTHENTICATED);
-    req.user = { id: user.id, role: user.role, firstName: user.firstName };
+    // ver mismatch = password changed/reset or user suspended since this session was issued.
+    if (!user || user.status !== 'active' || user.tokenVersion !== session.ver) {
+      throw HttpError.unauthorized(NOT_AUTHENTICATED);
+    }
+    if (user.mustChangePassword && !opts.allowPasswordChange) {
+      throw new HttpError(403, 'Password change required', 'password_change_required');
+    }
+    req.user = {
+      id: user.id,
+      role: user.role,
+      firstName: user.firstName,
+      mustChangePassword: user.mustChangePassword,
+    };
     next();
   };
 }

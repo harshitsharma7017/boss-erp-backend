@@ -8,12 +8,6 @@ export const CSRF_HEADER = 'x-csrf-token';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/**
- * Paths (relative to /api) that run before a session exists, so there is no ambient credential
- * for an attacker to ride. The OTP itself proves intent. Everything else is protected.
- */
-const EXEMPT_PATHS = new Set(['/auth/otp/request', '/auth/otp/verify']);
-
 export function csrfCookieOptions(
   env: Pick<Env, 'COOKIE_DOMAIN' | 'COOKIE_SECURE'>,
 ): CookieOptions {
@@ -44,7 +38,7 @@ function tokensMatch(a: unknown, b: unknown): boolean {
 }
 
 export const csrfProtection: RequestHandler = (req, _res, next) => {
-  if (SAFE_METHODS.has(req.method) || EXEMPT_PATHS.has(req.path)) return next();
+  if (SAFE_METHODS.has(req.method)) return next();
   if (!tokensMatch(req.cookies?.[CSRF_COOKIE], req.get(CSRF_HEADER))) {
     throw new HttpError(403, 'Invalid CSRF token', 'csrf');
   }

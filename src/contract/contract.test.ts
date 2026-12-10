@@ -4,7 +4,10 @@ import {
   DEFAULT_SHIFT_SEGMENTS,
   ROLES,
   SHIFT_CODES,
-  otpVerifySchema,
+  changePasswordSchema,
+  createUserSchema,
+  loginSchema,
+  passwordSchema,
   phoneSchema,
   publicUserSchema,
 } from './index';
@@ -38,16 +41,30 @@ describe('schemas', () => {
     expect(phoneSchema.safeParse('+14155550100').success).toBe(false);
   });
 
-  it('requires a 6-digit code', () => {
-    expect(otpVerifySchema.safeParse({ phone: '+919000000001', code: '123456' }).success).toBe(
-      true,
-    );
-    expect(otpVerifySchema.safeParse({ phone: '+919000000001', code: '12345' }).success).toBe(
-      false,
-    );
-    expect(otpVerifySchema.safeParse({ phone: '+919000000001', code: 'abcdef' }).success).toBe(
-      false,
-    );
+  it('passwordSchema enforces 10 to 128 characters', () => {
+    expect(passwordSchema.safeParse('a'.repeat(9)).success).toBe(false);
+    expect(passwordSchema.safeParse('a'.repeat(10)).success).toBe(true);
+    expect(passwordSchema.safeParse('a'.repeat(128)).success).toBe(true);
+    expect(passwordSchema.safeParse('a'.repeat(129)).success).toBe(false);
+  });
+
+  it('loginSchema trims and lowercases the email', () => {
+    const parsed = loginSchema.parse({ email: '  Owner@Boss.Local ', password: 'x' });
+    expect(parsed.email).toBe('owner@boss.local');
+    expect(loginSchema.safeParse({ email: 'nope', password: 'x' }).success).toBe(false);
+  });
+
+  it('changePasswordSchema applies the policy to the new password only', () => {
+    const bad = { currentPassword: 'old', newPassword: 'short' };
+    const good = { currentPassword: 'old', newPassword: 'long-enough-1' };
+    expect(changePasswordSchema.safeParse(bad).success).toBe(false);
+    expect(changePasswordSchema.safeParse(good).success).toBe(true);
+  });
+
+  it('createUserSchema never allows the owner role', () => {
+    const base = { email: 'a@b.co', firstName: 'A' };
+    expect(createUserSchema.safeParse({ ...base, role: 'member' }).success).toBe(true);
+    expect(createUserSchema.safeParse({ ...base, role: 'owner' }).success).toBe(false);
   });
 
   it('publicUserSchema strips phone and extra fields', () => {

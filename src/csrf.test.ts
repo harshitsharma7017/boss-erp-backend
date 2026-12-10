@@ -2,10 +2,10 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { User } from './models/user';
-import { DEV_CODE, PHONES, createUser, csrfToken, loginAs } from './test/auth-helpers';
+import { createUser, csrfToken, emailFor, login, loginAs } from './test/auth-helpers';
 import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
 
-const app = createApp({ env: testEnv({ OTP_DEV_CODE: DEV_CODE }) });
+const app = createApp({ env: testEnv() });
 
 beforeAll(async () => {
   await connectTestDb();
@@ -25,16 +25,17 @@ describe('CSRF double submit', () => {
   });
 
   it('login also sets the csrf cookie', async () => {
-    const res = await request(app)
-      .post('/api/auth/otp/verify')
-      .send({ phone: PHONES.member, code: DEV_CODE });
+    const res = await login(request.agent(app), emailFor('member'));
     const names = (res.headers['set-cookie'] as unknown as string[]).map((c) => c.split('=')[0]);
     expect(names).toEqual(expect.arrayContaining(['boss_session', 'csrf']));
   });
 
-  it('exempts otp/request and otp/verify (no session yet)', async () => {
-    const res = await request(app).post('/api/auth/otp/request').send({ phone: PHONES.member });
-    expect(res.status).toBe(200);
+  it('has no exemptions: login without the header is refused', async () => {
+    const res = await request(app)
+      .post('/api/auth/login')
+      .send({ email: emailFor('member'), password: 'x' });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('csrf');
   });
 
   it('rejects state-changing requests without the header', async () => {

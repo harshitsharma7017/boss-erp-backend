@@ -6,9 +6,10 @@ const envSchema = z
     PORT: z.coerce.number().int().positive().default(4000),
     MONGODB_URI: z.string().min(1).default('mongodb://127.0.0.1:27017/boss?directConnection=true'),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
-    OTP_DEV_CODE: z
+    /** Password given to every seeded user; read only by `npm run seed`. */
+    SEED_PASSWORD: z
       .string()
-      .regex(/^\d{6}$/, 'OTP_DEV_CODE must be 6 digits')
+      .min(10)
       .optional()
       .or(z.literal('').transform(() => undefined)),
     MEDIA_BASE_URL: z.string().url().default('http://localhost:4000/media/seed'),
@@ -36,16 +37,7 @@ const envSchema = z
   .transform((env) => ({
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
-  }))
-  .superRefine((env, ctx) => {
-    if (env.NODE_ENV === 'production' && env.OTP_DEV_CODE) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['OTP_DEV_CODE'],
-        message: 'OTP_DEV_CODE must not be set in production',
-      });
-    }
-  });
+  }));
 
 export type Env = z.infer<typeof envSchema>;
 

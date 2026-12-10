@@ -1,35 +1,58 @@
 import type { Express } from 'express';
 import request from 'supertest';
+import { hashPassword } from '../lib/password';
 import { User } from '../models/user';
 
-export const PHONES = {
+export type TestRole = 'owner' | 'admin' | 'trainer' | 'member';
+
+export const PHONES: Record<TestRole, string> = {
   owner: '+919000000001',
   admin: '+919000000002',
   trainer: '+919000000003',
   member: '+919000000004',
-} as const;
+};
 
-export const DEV_CODE = '123456';
+export const TEST_PASSWORD = 'correct-horse-battery';
+export const emailFor = (role: TestRole) => `${role}@boss.test`;
+
+let hashPromise: Promise<string> | undefined;
+const testHash = () => (hashPromise ??= hashPassword(TEST_PASSWORD));
 
 export async function createUser(
-  role: keyof typeof PHONES,
-  extra: Partial<{ status: 'active' | 'suspended'; firstName: string }> = {},
+  role: TestRole,
+  extra: Partial<{
+    status: 'active' | 'suspended';
+    firstName: string;
+    email: string;
+    mustChangePassword: boolean;
+  }> = {},
 ) {
   return User.create({
     role,
     firstName: extra.firstName ?? role,
+    email: extra.email ?? emailFor(role),
+    passwordHash: await testHash(),
+    mustChangePassword: extra.mustChangePassword ?? false,
     phone: PHONES[role],
     gender: 'other',
     status: extra.status ?? 'active',
   });
 }
 
-/** Logs in through the real OTP verify endpoint using the dev code; returns a cookie-keeping agent. */
-export async function loginAs(app: Express, role: keyof typeof PHONES) {
+/** Posts to /auth/login the way the web app does: csrf cookie first, then the header. */
+export async function login(
+  agent: ReturnType<typeof request.agent>,
+  email: string,
+  password = TEST_PASSWORD,
+) {
+  const token = await csrfToken(agent);
+  return agent.post('/api/auth/login').set('X-CSRF-Token', token).send({ email, password });
+}
+
+/** Logs in through the real endpoint; returns a cookie-keeping agent. */
+export async function loginAs(app: Express, role: TestRole, email = emailFor(role)) {
   const agent = request.agent(app);
-  const res = await agent
-    .post('/api/auth/otp/verify')
-    .send({ phone: PHONES[role], code: DEV_CODE });
+  const res = await login(agent, email);
   if (res.status !== 200) throw new Error(`login failed: ${res.status}`);
   return agent;
 }

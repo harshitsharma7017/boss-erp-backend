@@ -3,6 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
 import { User } from '../models/user';
+import { login } from '../test/auth-helpers';
 import { closeTestDb, connectTestDb, testEnv } from '../test/helpers';
 import { runSeed } from './run-seed';
 
@@ -20,6 +21,17 @@ describe('runSeed', () => {
     expect(await db.collection('stories').countDocuments()).toBe(10);
     expect(await db.collection('reports').countDocuments()).toBe(2);
     expect(await User.findOne({ role: 'owner' })).toMatchObject({ firstName: 'Boss' });
+  });
+
+  it('gives every user a boss.local email and the seed password', async () => {
+    await runSeed('http://localhost:4000/media/seed', new Date(), 'Seed-Password-1');
+    const emails = (await User.find({}).lean()).map((u) => u.email);
+    expect(emails).toEqual(expect.arrayContaining(['owner@boss.local', 'rahul@boss.local']));
+    for (const e of emails) expect(e).toMatch(/^[a-z]+@boss\.local$/);
+    const app = createApp({ env: testEnv() });
+    const res = await login(request.agent(app), 'rahul@boss.local', 'Seed-Password-1');
+    expect(res.status).toBe(200);
+    expect(res.body.mustChangePassword).toBe(false);
   });
 
   it('serves seed images outside production', async () => {

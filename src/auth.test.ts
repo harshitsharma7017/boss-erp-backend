@@ -1,111 +1,113 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
-import type { OtpSender } from './lib/otp-sender';
+import { AuditLog } from './models/audit-log';
 import { User } from './models/user';
-import { Otp } from './models/otp';
 import { assertNoPhone } from './test/assert-no-phone';
-import { DEV_CODE, PHONES, createUser, csrfToken, loginAs } from './test/auth-helpers';
+import {
+  TEST_PASSWORD,
+  createUser,
+  csrfToken,
+  emailFor,
+  login,
+  loginAs,
+} from './test/auth-helpers';
 import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
 
-const sent: { phone: string; code: string }[] = [];
-const otpSender: OtpSender = { send: async (phone, code) => void sent.push({ phone, code }) };
-const app = createApp({ env: testEnv({ OTP_DEV_CODE: DEV_CODE }), otpSender });
+const app = createApp({ env: testEnv() });
+const GENERIC = 'Invalid email or password';
 
 beforeAll(connectTestDb);
 afterAll(closeTestDb);
 beforeEach(async () => {
   await User.deleteMany({});
-  await Otp.deleteMany({});
-  sent.length = 0;
+  await AuditLog.deleteMany({});
 });
 
+const cookieList = (res: request.Response) => res.headers['set-cookie'] as unknown as string[];
+
 describe('login and session cookie', () => {
-  it('sets an httpOnly, SameSite=Lax, 7 day boss_session cookie', async () => {
-    await createUser('member');
-    const res = await request(app)
-      .post('/api/auth/otp/verify')
-      .send({ phone: PHONES.member, code: DEV_CODE });
+  it('sets an httpOnly, SameSite=Lax, 7 day boss_session cookie and returns the session', async () => {
+    await createUser('member', { firstName: 'Asha' });
+    const res = await login(request.agent(app), emailFor('member'));
     expect(res.status).toBe(200);
-    const cookie = (res.headers['set-cookie'] as unknown as string[]).find((c) =>
-      c.startsWith('boss_session='),
-    )!;
+    const cookie = cookieList(res).find((c) => c.startsWith('boss_session='))!;
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/SameSite=Lax/i);
     expect(cookie).toMatch(/Max-Age=604800/);
     expect(cookie).not.toMatch(/Secure/i);
+    expect(cookieList(res).some((c) => c.startsWith('csrf='))).toBe(true);
+    expect(res.body).toEqual({
+      user: { id: expect.any(String), firstName: 'Asha', role: 'member' },
+      mustChangePassword: false,
+    });
     assertNoPhone(res.body);
+    expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|argon2/);
+  });
+
+  it('accepts the email in any case and with spaces', async () => {
+    await createUser('member');
+    const res = await login(request.agent(app), `  ${emailFor('member').toUpperCase()} `);
+    expect(res.status).toBe(200);
   });
 
   it('marks the cookie Secure in production', async () => {
     await createUser('member');
-    const prodApp = createApp({ env: testEnv({ NODE_ENV: 'production' }), otpSender });
-    await request(prodApp).post('/api/auth/otp/request').send({ phone: PHONES.member });
+    const prodApp = createApp({ env: testEnv({ NODE_ENV: 'production' }) });
     const res = await request(prodApp)
-      .post('/api/auth/otp/verify')
-      .send({ phone: PHONES.member, code: sent[0]!.code });
-    expect((res.headers['set-cookie'] as unknown as string[])[0]).toMatch(/Secure/);
+      .post('/api/auth/login')
+      .set('Cookie', 'csrf=t')
+      .set('X-CSRF-Token', 't')
+      .send({ email: emailFor('member'), password: TEST_PASSWORD });
+    expect(cookieList(res).find((c) => c.startsWith('boss_session='))).toMatch(/Secure/);
   });
 
-  it('refuses the dev code in production and unknown phones everywhere', async () => {
+  it('gives the same 401 for wrong password, unknown email and suspended user', async () => {
     await createUser('member');
-    const prodApp = createApp({ env: testEnv({ NODE_ENV: 'production' }), otpSender });
-    const res = await request(prodApp)
-      .post('/api/auth/otp/verify')
-      .send({ phone: PHONES.member, code: DEV_CODE });
-    expect(res.status).toBe(401);
-    const unknown = await request(app)
-      .post('/api/auth/otp/verify')
-      .send({ phone: PHONES.owner, code: DEV_CODE });
-    expect(unknown.status).toBe(401);
+    await createUser('trainer', { status: 'suspended' });
+    const attempts = [
+      [emailFor('member'), 'wrong-password-1'],
+      ['nobody@boss.test', TEST_PASSWORD],
+      [emailFor('trainer'), TEST_PASSWORD],
+    ] as const;
+    for (const [email, password] of attempts) {
+      const res = await login(request.agent(app), email, password);
+      expect(res.status).toBe(401);
+      expect(res.body.error.message).toBe(GENERIC);
+      expect(cookieList(res) ?? []).not.toEqual(
+        expect.arrayContaining([expect.stringMatching(/^boss_session=/)]),
+      );
+    }
   });
 
-  it('does not reveal whether a phone exists on otp/request', async () => {
-    const res = await request(app).post('/api/auth/otp/request').send({ phone: PHONES.owner });
-    expect(res.status).toBe(200);
-    expect(sent).toHaveLength(0);
-  });
-
-  it('rejects invalid phone format', async () => {
-    const res = await request(app).post('/api/auth/otp/request').send({ phone: '123' });
+  it('rejects malformed bodies with 400', async () => {
+    const agent = request.agent(app);
+    const token = await csrfToken(agent);
+    const res = await agent.post('/api/auth/login').set('X-CSRF-Token', token).send({ email: 'x' });
     expect(res.status).toBe(400);
   });
 
-  it('stores only a hash of the code', async () => {
+  it('requires a CSRF token on login', async () => {
     await createUser('member');
-    await request(app).post('/api/auth/otp/request').send({ phone: PHONES.member });
-    const otp = await Otp.findOne({ phone: PHONES.member });
-    expect(otp!.codeHash).not.toContain(sent[0]!.code);
-    expect(otp!.codeHash).toHaveLength(64);
+    const res = await request(app)
+      .post('/api/auth/login')
+      .send({ email: emailFor('member'), password: TEST_PASSWORD });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('csrf');
   });
 
-  it('locks out after 5 wrong codes: the 6th attempt fails even with the right code', async () => {
+  it('rate limits to 10 failed attempts per IP and email, then 429', async () => {
     await createUser('member');
-    await request(app).post('/api/auth/otp/request').send({ phone: PHONES.member });
-    const right = sent[0]!.code;
-    const wrong = right === '000000' ? '111111' : '000000';
-    for (let i = 0; i < 5; i++) {
-      const res = await request(app)
-        .post('/api/auth/otp/verify')
-        .send({ phone: PHONES.member, code: wrong });
-      expect(res.status).toBe(401);
+    const email = 'limited@boss.test';
+    const agent = request.agent(app);
+    for (let i = 0; i < 10; i++) {
+      expect((await login(agent, email, 'wrong-password-1')).status).toBe(401);
     }
-    const sixth = await request(app)
-      .post('/api/auth/otp/verify')
-      .send({ phone: PHONES.member, code: right });
-    expect(sixth.status).toBe(401);
-  });
-
-  it('accepts the real code once and burns it', async () => {
-    await createUser('member');
-    await request(app).post('/api/auth/otp/request').send({ phone: PHONES.member });
-    const code = sent[0]!.code;
-    const ok = await request(app).post('/api/auth/otp/verify').send({ phone: PHONES.member, code });
-    expect(ok.status).toBe(200);
-    const again = await request(app)
-      .post('/api/auth/otp/verify')
-      .send({ phone: PHONES.member, code });
-    expect(again.status).toBe(401);
+    const res = await login(agent, email, 'wrong-password-1');
+    expect(res.status).toBe(429);
+    expect(res.body.error.code).toBe('rate_limited');
+    // Another email from the same IP is unaffected.
+    expect((await login(agent, emailFor('member'))).status).toBe(200);
   });
 });
 
@@ -116,7 +118,9 @@ describe('/me and logout', () => {
     const res = await agent.get('/api/auth/me');
     expect(res.status).toBe(200);
     expect(Object.keys(res.body.user).sort()).toEqual(['firstName', 'id', 'role']);
+    expect(res.body.mustChangePassword).toBe(false);
     assertNoPhone(res.body);
+    expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|argon2|boss\.test/);
   });
 
   it('401 without a cookie', async () => {
@@ -129,6 +133,74 @@ describe('/me and logout', () => {
     const token = await csrfToken(agent);
     await agent.post('/api/auth/logout').set('X-CSRF-Token', token).expect(200);
     expect((await agent.get('/api/auth/me')).status).toBe(401);
+  });
+});
+
+describe('mustChangePassword gating and change-password', () => {
+  const NEW = 'a-brand-new-passphrase';
+
+  it('allows only me, change-password and logout until the password is changed', async () => {
+    await createUser('owner');
+    await createUser('member', { mustChangePassword: true });
+    const agent = await loginAs(app, 'member');
+    const me = await agent.get('/api/auth/me');
+    expect(me.status).toBe(200);
+    expect(me.body.mustChangePassword).toBe(true);
+    const blocked = await agent.get('/api/_rbac/owner-only');
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.error.code).toBe('password_change_required');
+  });
+
+  it('changes the password, clears the flag, revokes the old session and issues a new one', async () => {
+    const user = await createUser('member', { mustChangePassword: true });
+    const oldAgent = await loginAs(app, 'member');
+    const agent = await loginAs(app, 'member');
+    const token = await csrfToken(agent);
+    const res = await agent
+      .post('/api/auth/change-password')
+      .set('X-CSRF-Token', token)
+      .send({ currentPassword: TEST_PASSWORD, newPassword: NEW });
+    expect(res.status).toBe(200);
+    expect(res.body.mustChangePassword).toBe(false);
+    expect(cookieList(res).some((c) => c.startsWith('boss_session='))).toBe(true);
+
+    // Fresh cookie works; the earlier session (older tokenVersion) is dead.
+    expect((await agent.get('/api/auth/me')).body.mustChangePassword).toBe(false);
+    expect((await oldAgent.get('/api/auth/me')).status).toBe(401);
+    expect((await User.findById(user.id))!.tokenVersion).toBe(1);
+
+    // Old password no longer works, new one does.
+    expect((await login(request.agent(app), emailFor('member'))).status).toBe(401);
+    expect((await login(request.agent(app), emailFor('member'), NEW)).status).toBe(200);
+
+    const entries = await AuditLog.find({ action: 'user.change_password' }).lean();
+    expect(entries).toHaveLength(1);
+    expect(JSON.stringify(entries)).not.toContain(NEW);
+    expect(JSON.stringify(entries)).not.toContain(TEST_PASSWORD);
+  });
+
+  it('rejects wrong current, short, same-as-current and email-as-password', async () => {
+    await createUser('member');
+    const agent = await loginAs(app, 'member');
+    const token = await csrfToken(agent);
+    const send = (body: object) =>
+      agent.post('/api/auth/change-password').set('X-CSRF-Token', token).send(body);
+    expect((await send({ currentPassword: 'nope-nope-nope', newPassword: NEW })).status).toBe(400);
+    expect((await send({ currentPassword: TEST_PASSWORD, newPassword: 'short' })).status).toBe(400);
+    expect(
+      (await send({ currentPassword: TEST_PASSWORD, newPassword: TEST_PASSWORD })).status,
+    ).toBe(400);
+    expect(
+      (await send({ currentPassword: TEST_PASSWORD, newPassword: emailFor('member') })).status,
+    ).toBe(400);
+    expect((await User.findOne({}))!.tokenVersion).toBe(0);
+  });
+
+  it('requires a session and a CSRF token', async () => {
+    const res = await request(app)
+      .post('/api/auth/change-password')
+      .send({ currentPassword: 'x', newPassword: NEW });
+    expect(res.status).toBe(403);
   });
 });
 
@@ -156,18 +228,18 @@ describe('RBAC and suspension', () => {
     expect(res.body.error.message).toBe('Not authenticated');
   });
 
-  it('suspended users cannot log in', async () => {
-    await createUser('trainer', { status: 'suspended' });
-    const res = await request(app)
-      .post('/api/auth/otp/verify')
-      .send({ phone: PHONES.trainer, code: DEV_CODE });
-    expect(res.status).toBe(401);
+  it('rejects a session whose tokenVersion is stale', async () => {
+    const user = await createUser('trainer');
+    const agent = await loginAs(app, 'trainer');
+    await User.updateOne({ _id: user._id }, { $inc: { tokenVersion: 1 } });
+    expect((await agent.get('/api/auth/me')).status).toBe(401);
   });
 
-  it('never selects phone by default', async () => {
+  it('never selects phone or passwordHash by default', async () => {
     await createUser('member');
     const user = await User.findOne({});
     expect(user!.phone).toBeUndefined();
+    expect(user!.passwordHash).toBeUndefined();
     expect(JSON.stringify(user)).not.toContain('9000000004');
   });
 });
