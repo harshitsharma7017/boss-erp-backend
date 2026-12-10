@@ -25,6 +25,7 @@ export async function createUser(
     firstName: string;
     email: string;
     mustChangePassword: boolean;
+    phone: string | null;
   }> = {},
 ) {
   return User.create({
@@ -33,7 +34,8 @@ export async function createUser(
     email: extra.email ?? emailFor(role),
     passwordHash: await testHash(),
     mustChangePassword: extra.mustChangePassword ?? false,
-    phone: PHONES[role],
+    // Phone is unique, so extra users of one role pass phone: null.
+    ...(extra.phone === null ? {} : { phone: extra.phone ?? PHONES[role] }),
     gender: 'other',
     status: extra.status ?? 'active',
   });
