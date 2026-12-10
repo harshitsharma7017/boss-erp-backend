@@ -29,3 +29,7 @@ Rules:
 - `npm run seed` resets the dev database and inserts the QA data (logins like owner@boss.local, password from `SEED_PASSWORD`)
 - `npm run dev` API on :4000 (reads `.env`)
 - `npm run lint`, `format:check`, `typecheck`, `test`, `build` are the CI gates
+- Redis (Homebrew service or Docker) runs background jobs. With `REDIS_URL` set, `npm run dev` runs the
+  workers inline (`RUN_WORKERS=inline`); otherwise `npm run worker` is a separate process.
+  `npm run job:missed-sweep` runs the missed-attendance sweep once. `REDIS_URL=redis://127.0.0.1:6379 npm test`
+  also runs the BullMQ integration test (skipped without Redis).
