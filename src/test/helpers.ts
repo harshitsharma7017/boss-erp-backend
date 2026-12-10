@@ -7,6 +7,7 @@ export function testEnv(overrides: Record<string, string | undefined> = {}): Env
   return loadEnv({
     NODE_ENV: 'test',
     JWT_SECRET: 'test-secret-test-secret-test-secret-123',
+    SCAN_QR_SECRET: 'test-scan-secret-test-scan-secret-123',
     ...overrides,
   });
 }

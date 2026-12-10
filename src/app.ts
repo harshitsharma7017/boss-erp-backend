@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { Logger } from 'pino';
 import type { Env } from './config/env';
+import { NoopJobQueue, type JobQueue } from './jobs/queue';
 import { createLogger } from './lib/logger';
 import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/error';
@@ -20,9 +21,20 @@ import { usersRouter } from './routes/users';
 export interface AppDeps {
   env: Env;
   logger?: Logger;
+  /** Background job queue. Injected in code only, never from HTTP. */
+  queue?: JobQueue;
+  /** Current time. Injected in code only so tests can control it. */
+  clock?: () => Date;
 }
 
-export function createApp({ env, logger = createLogger(env) }: AppDeps): Express {
+export function createApp({
+  env,
+  logger = createLogger(env),
+  queue = new NoopJobQueue(logger),
+  clock = () => new Date(),
+}: AppDeps): Express {
+  void queue;
+  void clock;
   const app = express();
   app.disable('x-powered-by');
   app.use(pinoHttp({ logger }));

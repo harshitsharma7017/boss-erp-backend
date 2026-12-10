@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+const optionalString = () =>
+  z
+    .string()
+    .optional()
+    .transform((v) => (v ? v : undefined));
+
+const DEV_SCAN_QR_SECRET = 'dev-only-scan-qr-secret-change-me-0123456789';
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -33,10 +41,54 @@ const envSchema = z
       .enum(['true', 'false'])
       .optional()
       .transform((v) => (v === undefined ? undefined : v === 'true')),
+    /** Redis for BullMQ jobs. Unset = no queue: pushes are marked skipped, nothing else changes. */
+    REDIS_URL: optionalString(),
+    /** inline = workers run inside the API process; off = none. Default: inline in development with Redis. */
+    RUN_WORKERS: z.enum(['inline', 'off']).optional(),
+    /** Web push (VAPID). All three or none; push is disabled when missing. */
+    VAPID_PUBLIC_KEY: optionalString(),
+    VAPID_PRIVATE_KEY: optionalString(),
+    VAPID_SUBJECT: optionalString(),
+    /** Secret for the gym check-in QR. Required in production; development and test have a default. */
+    SCAN_QR_SECRET: optionalString(),
+    SCAN_LOCATION_ID: z
+      .string()
+      .min(1)
+      .max(40)
+      .regex(/^[\w-]+$/)
+      .default('main'),
+  })
+  .superRefine((env, ctx) => {
+    const vapid = [env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT];
+    if (vapid.some(Boolean) && !vapid.every(Boolean)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['VAPID_PUBLIC_KEY'],
+        message: 'VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT must be set together',
+      });
+    }
+    if (env.SCAN_QR_SECRET !== undefined && env.SCAN_QR_SECRET.length < 32) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SCAN_QR_SECRET'],
+        message: 'SCAN_QR_SECRET must be at least 32 characters',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.SCAN_QR_SECRET === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SCAN_QR_SECRET'],
+        message: 'SCAN_QR_SECRET is required in production',
+      });
+    }
   })
   .transform((env) => ({
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
+    RUN_WORKERS:
+      env.RUN_WORKERS ?? (env.NODE_ENV === 'development' && env.REDIS_URL ? 'inline' : 'off'),
+    SCAN_QR_SECRET: env.SCAN_QR_SECRET ?? DEV_SCAN_QR_SECRET,
+    pushEnabled: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT),
   }));
 
 export type Env = z.infer<typeof envSchema>;
