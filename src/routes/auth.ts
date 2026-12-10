@@ -21,6 +21,7 @@ export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 interface SessionUser {
   id: string;
   firstName: string;
+  email: string;
   role: 'owner' | 'admin' | 'trainer' | 'member';
   tokenVersion: number;
   mustChangePassword: boolean;
@@ -30,7 +31,7 @@ async function startSession(env: Env, res: Response, user: SessionUser) {
   const token = await signSession(env, user);
   res.cookie(SESSION_COOKIE, token, sessionCookieOptions(env));
   return authSessionSchema.parse({
-    user: { id: user.id, firstName: user.firstName, role: user.role },
+    user: { id: user.id, firstName: user.firstName, email: user.email, role: user.role },
     mustChangePassword: user.mustChangePassword,
   });
 }
@@ -83,8 +84,8 @@ export function authRouter(env: Env): Router {
   });
 
   router.get('/me', requireAuth(env, { allowPasswordChange: true }), (req, res) => {
-    const { id, firstName, role, mustChangePassword } = req.user!;
-    res.json(authSessionSchema.parse({ user: { id, firstName, role }, mustChangePassword }));
+    const { id, firstName, email, role, mustChangePassword } = req.user!;
+    res.json(authSessionSchema.parse({ user: { id, firstName, email, role }, mustChangePassword }));
   });
 
   router.post(

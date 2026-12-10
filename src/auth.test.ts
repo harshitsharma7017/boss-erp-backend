@@ -112,15 +112,16 @@ describe('login and session cookie', () => {
 });
 
 describe('/me and logout', () => {
-  it('returns the public user only, with no phone', async () => {
+  it('returns the user with their own email, and no phone', async () => {
     await createUser('member', { firstName: 'Asha' });
     const agent = await loginAs(app, 'member');
     const res = await agent.get('/api/auth/me');
     expect(res.status).toBe(200);
-    expect(Object.keys(res.body.user).sort()).toEqual(['firstName', 'id', 'role']);
+    expect(Object.keys(res.body.user).sort()).toEqual(['email', 'firstName', 'id', 'role']);
+    expect(res.body.user.email).toBe('member@boss.test');
     expect(res.body.mustChangePassword).toBe(false);
     assertNoPhone(res.body);
-    expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|argon2|boss\.test/);
+    expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|argon2/);
   });
 
   it('401 without a cookie', async () => {

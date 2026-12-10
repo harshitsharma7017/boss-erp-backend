@@ -86,6 +86,7 @@ describe('schemas', () => {
       phone: '+919000000001',
     });
     expect(parsed).toEqual({ id: '1', firstName: 'Asha', role: 'member' });
+    expect(publicUserSchema.parse({ ...parsed, email: 'a@b.co' })).not.toHaveProperty('email');
   });
 });
 

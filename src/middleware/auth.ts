@@ -10,6 +10,7 @@ export interface AuthUser {
   id: string;
   role: Role;
   firstName: string;
+  email: string;
   mustChangePassword: boolean;
 }
 
@@ -47,6 +48,7 @@ export function requireAuth(
       id: user.id,
       role: user.role,
       firstName: user.firstName,
+      email: user.email,
       mustChangePassword: user.mustChangePassword,
     };
     next();

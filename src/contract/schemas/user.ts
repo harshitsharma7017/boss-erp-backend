@@ -10,6 +10,10 @@ export const publicUserSchema = z.object({
 });
 export type PublicUser = z.infer<typeof publicUserSchema>;
 
+/** The signed-in user's own view (login, /me, change-password): adds their own email. Never for buddy or feed. */
+export const sessionUserSchema = publicUserSchema.extend({ email: z.string() });
+export type SelfUser = z.infer<typeof sessionUserSchema>;
+
 /** One row of the staff Users screen. Never carries phone or any hash. */
 export const userListItemSchema = z.object({
   id: z.string(),
