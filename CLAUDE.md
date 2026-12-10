@@ -20,7 +20,10 @@ Rules:
 ## Commands
 
 - `npm install` (Node 24, see .nvmrc)
-- `npm run dev:db` in-process MongoDB 8.0 replica set on :27017 (data in .dev-db)
+- Local dev DB: Homebrew `mongodb-community@8.0` service, replica set rs0 on :27017
+  (`brew services start|stop mongodb/brew/mongodb-community@8.0`). Do not also run `npm run dev:db`:
+  it uses the same port. Tests use an in-memory MongoDB and never touch it.
+- `npm run dev:db` in-process MongoDB 8.0 replica set on :27017 (data in .dev-db), for machines without the local install
 - `npm run seed` resets the dev database and inserts the QA data
 - `npm run dev` API on :4000 (reads `.env`)
 - `npm run lint`, `format:check`, `typecheck`, `test`, `build` are the CI gates

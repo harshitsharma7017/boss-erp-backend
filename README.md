@@ -26,6 +26,19 @@ docker compose up -d      # mongo:8.0.17 as replica set rs0, plus redis:7
 npm run dev:db            # no Docker: persistent single-node replica set on :27017, data in .dev-db
 ```
 
+Or a locally installed MongoDB (the default on the team's macOS machines), via Homebrew:
+
+```sh
+brew tap mongodb/brew && brew trust mongodb/brew    # Homebrew needs current Xcode / CLT and an accepted Xcode license
+brew install mongodb/brew/mongodb-community@8.0
+printf 'replication:\n  replSetName: rs0\n' >> /opt/homebrew/etc/mongod.conf
+brew services start mongodb/brew/mongodb-community@8.0   # starts now and at login
+mongosh --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})'   # once
+```
+
+The `.env.example` URI (`mongodb://127.0.0.1:27017/boss?directConnection=true`) works for all three.
+Tests always use an in-memory MongoDB, so they never touch the local database.
+
 MongoDB must run as a replica set because request approval uses transactions.
 
 ```sh
