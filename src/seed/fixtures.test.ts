@@ -1,4 +1,5 @@
-import { publicUserSchema, type Segment } from '../contract';
+import { publicUserSchema } from '../contract';
+import { computeWeek, currentWeekStart, weekDates } from '../domain/roster-rules';
 import { describe, expect, it } from 'vitest';
 import { assertNoPhone } from '../test/assert-no-phone';
 import { buildFixtures, type Fixtures } from './fixtures';
@@ -7,68 +8,68 @@ import { byKey } from './fixtures/users';
 const NOW = new Date('2026-12-10T08:00:00.000Z'); // Thursday
 const f: Fixtures = buildFixtures('http://localhost:4000/media/seed', NOW);
 
-// Test-only helper (not a rules engine): hours from segments.
-const mins = (t: string) => {
-  const [h, m] = t.split(':').map(Number);
-  return h! * 60 + m!;
-};
-const hours = (segments: Segment[]) =>
-  segments.reduce((sum, s) => sum + mins(s.end) - mins(s.start), 0) / 60;
+const dates = weekDates(currentWeekStart(NOW));
+const blocks = f.settings[0]!.blocks;
 
-function trainerWeek(key: string) {
+function week(key: string) {
   const id = byKey(key)._id.toString();
-  return f.rosterEntries
+  const entries = f.rosterEntries
     .filter((e) => e.trainerId.toString() === id)
-    .map((e) => {
-      const type = f.shiftTypes.find((s) => s._id.equals(e.shiftTypeId))!;
-      return { entry: e, type, segments: e.overrideSegments ?? type.segments };
-    });
+    .map((e) => ({ ...e, trainerId: id }));
+  const r = computeWeek({
+    dates,
+    trainerIds: [id],
+    entries,
+    blocks,
+    coverRules: f.coverRules,
+  });
+  return {
+    entries,
+    minutes: r.trainers[0]!.minutes,
+    flags: r.flags.filter((x) => x.type !== 'SHORT_COVER').map((x) => x.type),
+  };
 }
-const totalHours = (key: string) => trainerWeek(key).reduce((s, d) => s + hours(d.segments), 0);
-const offDays = (key: string) => trainerWeek(key).filter((d) => d.type.code === 'OFF').length;
 
 describe('roster fixtures', () => {
-  it('trainer A: 50 h, exactly one Off day, uses override segments', () => {
-    expect(totalHours('trainerA')).toBe(50);
-    expect(offDays('trainerA')).toBe(1);
-    expect(trainerWeek('trainerA').some((d) => d.entry.overrideSegments)).toBe(true);
+  it('trainer A: 3000 min, OVER_48, one Off day, CUSTOM entries without a shift type', () => {
+    const a = week('trainerA');
+    expect(a.minutes).toBe(3000);
+    expect(a.flags).toEqual(['OVER_48']);
+    expect(a.entries.filter((e) => e.shiftCode === 'OFF')).toHaveLength(1);
+    const custom = a.entries.filter((e) => e.shiftCode === 'CUSTOM');
+    expect(custom).toHaveLength(6);
+    expect(custom.every((e) => e.shiftTypeId === null)).toBe(true);
   });
 
-  it('trainer B: 42 h, no Off day, 7 days', () => {
-    expect(totalHours('trainerB')).toBe(42);
-    expect(offDays('trainerB')).toBe(0);
-    expect(trainerWeek('trainerB')).toHaveLength(7);
+  it('trainer B: 2520 min, NO_WEEKLY_OFF, 7 days', () => {
+    const b = week('trainerB');
+    expect(b.minutes).toBe(2520);
+    expect(b.flags).toEqual(['NO_WEEKLY_OFF']);
+    expect(b.entries).toHaveLength(7);
   });
 
-  it('trainer C: 56 h from 7 Splits', () => {
-    expect(totalHours('trainerC')).toBe(56);
-    expect(trainerWeek('trainerC').every((d) => d.type.code === 'SPLIT')).toBe(true);
+  it('trainer C: 3360 min from 7 Splits, OVER_48 and NO_WEEKLY_OFF', () => {
+    const c = week('trainerC');
+    expect(c.minutes).toBe(3360);
+    expect(c.flags).toEqual(['OVER_48', 'NO_WEEKLY_OFF']);
+    expect(c.entries.every((e) => e.shiftCode === 'SPLIT')).toBe(true);
   });
 
-  it('covers Morning, Evening, Split and Off, and has 5 x 7 entries on one Mon-Sun week', () => {
-    const codes = new Set(
-      f.rosterEntries.map((e) => f.shiftTypes.find((s) => s._id.equals(e.shiftTypeId))!.code),
-    );
-    expect([...codes].sort()).toEqual(['EVENING', 'MORNING', 'OFF', 'SPLIT']);
+  it('covers Morning, Evening, Split, Off and Custom, and has 5 x 7 entries on one Mon-Sun week', () => {
+    const codes = new Set(f.rosterEntries.map((e) => e.shiftCode));
+    expect([...codes].sort()).toEqual(['CUSTOM', 'EVENING', 'MORNING', 'OFF', 'SPLIT']);
     expect(f.rosterEntries).toHaveLength(35);
-    const dates = [...new Set(f.rosterEntries.map((e) => e.date))];
-    expect(dates).toEqual([
-      '2026-12-07',
-      '2026-12-08',
-      '2026-12-09',
-      '2026-12-10',
-      '2026-12-11',
-      '2026-12-12',
-      '2026-12-13',
-    ]);
+    expect([...new Set(f.rosterEntries.map((e) => e.date))]).toEqual(dates);
+    expect(dates[0]).toBe('2026-12-07');
+    expect(dates[6]).toBe('2026-12-13');
   });
 
-  it('entries snapshot their segments', () => {
-    for (const e of f.rosterEntries)
-      expect(e.segments.length).toBe(
-        (e.overrideSegments ?? f.shiftTypes.find((s) => s._id.equals(e.shiftTypeId))!.segments)
-          .length,
-      );
+  it('shift-type entries reference their type and snapshot its segments', () => {
+    for (const e of f.rosterEntries.filter((x) => x.shiftCode !== 'CUSTOM')) {
+      const type = f.shiftTypes.find((s) => s._id.equals(e.shiftTypeId!))!;
+      expect(type.code).toBe(e.shiftCode);
+      expect(e.segments).toEqual(type.segments);
+    }
   });
 
   it('cover rules: 3 weekday, 2 Sunday; settings defaults', () => {

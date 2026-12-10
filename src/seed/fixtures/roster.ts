@@ -1,8 +1,10 @@
 import { DEFAULT_SETTINGS } from '../../domain/settings';
+import { weekDates, currentWeekStart } from '../../domain/roster-rules';
 import {
   DEFAULT_SHIFT_SEGMENTS,
   SHIFT_CODES,
   SHIFT_NAMES,
+  type RosterEntryCode,
   type Segment,
   type ShiftCode,
 } from '../../contract';
@@ -49,30 +51,21 @@ export interface RosterEntryFixture {
   _id: Types.ObjectId;
   trainerId: Types.ObjectId;
   date: string; // calendar day "YYYY-MM-DD" in Asia/Kolkata
-  shiftTypeId: Types.ObjectId;
-  overrideSegments: Segment[] | null;
+  shiftCode: RosterEntryCode;
+  /** null for CUSTOM entries. */
+  shiftTypeId: Types.ObjectId | null;
   /** Snapshot taken when the entry is written, so editing a shift type never changes it. */
   segments: Segment[];
   note: string | null;
   updatedBy: Types.ObjectId;
 }
 
-/** Monday of the current week in Asia/Kolkata as "YYYY-MM-DD", plus the 7 dates. */
-export function currentWeekDates(now: Date): string[] {
-  const ist = new Date(now.getTime() + 5.5 * 3600_000);
-  const sinceMonday = (ist.getUTCDay() + 6) % 7;
-  const monday = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - sinceMonday);
-  return Array.from({ length: 7 }, (_, i) =>
-    new Date(monday + i * 86_400_000).toISOString().slice(0, 10),
-  );
-}
-
 type Day = ShiftCode | Segment[];
 const seg = (start: string, end: string): Segment[] => [{ start, end }];
 
-// Mon..Sun per trainer. A day is a shift code, or custom segments (stored as overrideSegments).
+// Mon..Sun per trainer. A day is a shift code, or custom segments (a CUSTOM entry).
 const PLAN: Record<string, Day[]> = {
-  // A: 4 x 8 h + 2 x 9 h = 50 h, Sunday Off. Custom override segments on the six working days.
+  // A: 4 x 8 h + 2 x 9 h = 50 h, Sunday Off. CUSTOM segments on the six working days.
   trainerA: [
     seg('06:00', '14:00'),
     seg('06:00', '14:00'),
@@ -93,23 +86,22 @@ const PLAN: Record<string, Day[]> = {
 };
 
 export function buildRosterEntries(now: Date): RosterEntryFixture[] {
-  const dates = currentWeekDates(now);
+  const dates = weekDates(currentWeekStart(now));
   const owner = byKey('owner')._id;
   let n = 0;
   return Object.entries(PLAN).flatMap(([key, days]) =>
     days.map((day, i) => {
-      const code: ShiftCode = Array.isArray(day) ? 'MORNING' : day;
-      const override = Array.isArray(day) ? day : null;
+      const custom = Array.isArray(day);
       return {
         _id: oid(KIND.roster, ++n),
         trainerId: byKey(key)._id,
         date: dates[i]!,
-        shiftTypeId: shiftId(code),
-        overrideSegments: override,
-        segments: override ?? DEFAULT_SHIFT_SEGMENTS[code],
+        shiftCode: custom ? 'CUSTOM' : day,
+        shiftTypeId: custom ? null : shiftId(day),
+        segments: custom ? day : DEFAULT_SHIFT_SEGMENTS[day],
         note: null,
         updatedBy: owner,
-      };
+      } satisfies RosterEntryFixture;
     }),
   );
 }

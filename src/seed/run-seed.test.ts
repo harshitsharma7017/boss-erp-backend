@@ -17,6 +17,13 @@ describe('runSeed', () => {
     const db = mongoose.connection.db!;
     expect(await User.countDocuments()).toBe(13);
     expect(await db.collection('rosterEntries').countDocuments()).toBe(35);
+    expect(await db.collection('shiftTypes').countDocuments()).toBe(4);
+    expect(await db.collection('coverRules').countDocuments()).toBe(4);
+    expect(await db.collection('settings').countDocuments()).toBe(1);
+    const idx = await db.collection('rosterEntries').indexes();
+    expect(idx.some((i) => i.unique && JSON.stringify(i.key) === '{"trainerId":1,"date":1}')).toBe(
+      true,
+    );
     expect(await db.collection('posts').countDocuments()).toBe(120);
     expect(await db.collection('stories').countDocuments()).toBe(10);
     expect(await db.collection('reports').countDocuments()).toBe(2);
