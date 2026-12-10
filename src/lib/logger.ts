@@ -13,7 +13,7 @@ export const REDACT_PATHS = [
 
 export function createLogger(env: Pick<Env, 'NODE_ENV'>): Logger {
   return pino({
-    level: env.NODE_ENV === 'test' ? 'silent' : 'info',
+    level: env.NODE_ENV === 'test' || process.env.VITEST ? 'silent' : 'info',
     redact: { paths: REDACT_PATHS, censor: '[redacted]' },
     ...(env.NODE_ENV === 'development'
       ? { transport: { target: 'pino-pretty', options: { colorize: true } } }

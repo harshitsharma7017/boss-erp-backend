@@ -6,14 +6,22 @@ import type { Logger } from 'pino';
 import type { Env } from './config/env';
 import { createLogger } from './lib/logger';
 import { errorHandler, notFoundHandler } from './middleware/error';
+import { ConsoleOtpSender, type OtpSender } from './lib/otp-sender';
+import { authRouter } from './routes/auth';
 import { healthRouter } from './routes/health';
+import { rbacProbeRouter } from './routes/rbac-probe';
 
 export interface AppDeps {
   env: Env;
   logger?: Logger;
+  otpSender?: OtpSender;
 }
 
-export function createApp({ env, logger = createLogger(env) }: AppDeps): Express {
+export function createApp({
+  env,
+  logger = createLogger(env),
+  otpSender = new ConsoleOtpSender(logger),
+}: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(pinoHttp({ logger }));
@@ -23,6 +31,8 @@ export function createApp({ env, logger = createLogger(env) }: AppDeps): Express
 
   const api = express.Router();
   api.use(healthRouter);
+  api.use('/auth', authRouter(env, otpSender));
+  if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));
   app.use('/api', api);
 
   app.use(notFoundHandler);
