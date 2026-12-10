@@ -8,7 +8,7 @@ import {
   updateShiftTypeRequestSchema,
   type ShiftCode,
 } from '../contract';
-import type { Env } from '../config/env';
+import type { AppContext } from '../context';
 import { todayIst } from '../domain/roster-rules';
 import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
@@ -27,7 +27,7 @@ const toDto = (t: ShiftTypeDoc) =>
     active: t.active,
   });
 
-export function shiftTypesRouter(env: Env): Router {
+export function shiftTypesRouter({ env, notifier }: AppContext): Router {
   const router = Router();
   router.use(requireAuth(env));
 
@@ -53,6 +53,7 @@ export function shiftTypesRouter(env: Env): Router {
       throw new HttpError(400, 'applyFrom must be after today', 'apply_from_not_future');
     }
 
+    let notifyIds: string[] = [];
     const session = await mongoose.startSession();
     try {
       let result!: { shiftType: ShiftTypeDoc; updatedEntries: number };
@@ -64,7 +65,12 @@ export function shiftTypesRouter(env: Env): Router {
         type.set('segments', input.segments);
         await type.save({ session });
         let updatedEntries = 0;
+        notifyIds = [];
         if (input.applyFrom) {
+          const trainers = (await RosterEntry.distinct('trainerId', {
+            shiftTypeId: type._id,
+            date: { $gte: input.applyFrom },
+          }).session(session)) as { toString(): string }[];
           // CUSTOM entries have shiftTypeId null, so they are never matched.
           const r = await RosterEntry.updateMany(
             { shiftTypeId: type._id, date: { $gte: input.applyFrom } },
@@ -72,6 +78,20 @@ export function shiftTypesRouter(env: Env): Router {
             { session },
           );
           updatedEntries = r.modifiedCount;
+          if (updatedEntries > 0) {
+            // One notification per trainer, dated from applyFrom.
+            notifyIds = await notifier.notify(
+              trainers.map(String),
+              'shift_changed',
+              {
+                cause: 'shift_type',
+                date: input.applyFrom,
+                shiftCode: code.data,
+                segments: input.segments,
+              },
+              { session },
+            );
+          }
         }
         await audit(
           {
@@ -86,6 +106,7 @@ export function shiftTypesRouter(env: Env): Router {
         );
         result = { shiftType: type, updatedEntries };
       });
+      await notifier.dispatch(notifyIds);
       res.json({ shiftType: toDto(result.shiftType), updatedEntries: result.updatedEntries });
     } finally {
       await session.endSession();

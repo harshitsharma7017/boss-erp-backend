@@ -6,12 +6,17 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { Logger } from 'pino';
 import type { Env } from './config/env';
+import type { AppContext } from './context';
+import { markPushSkipped } from './jobs/handlers/push';
 import { NoopJobQueue, type JobQueue } from './jobs/queue';
+import { Notifier } from './services/notifier';
 import { createLogger } from './lib/logger';
 import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { authRouter } from './routes/auth';
 import { healthRouter } from './routes/health';
+import { notificationsRouter } from './routes/notifications';
+import { pushRouter } from './routes/push';
 import { rbacProbeRouter } from './routes/rbac-probe';
 import { rosterRouter } from './routes/roster';
 import { settingsRouter } from './routes/settings';
@@ -30,11 +35,10 @@ export interface AppDeps {
 export function createApp({
   env,
   logger = createLogger(env),
-  queue = new NoopJobQueue(logger),
+  queue = new NoopJobQueue(logger, markPushSkipped),
   clock = () => new Date(),
 }: AppDeps): Express {
-  void queue;
-  void clock;
+  const ctx: AppContext = { env, logger, queue, notifier: new Notifier(queue, logger), clock };
   const app = express();
   app.disable('x-powered-by');
   app.use(pinoHttp({ logger }));
@@ -63,9 +67,11 @@ export function createApp({
   api.use(healthRouter);
   api.use('/auth', authRouter(env));
   api.use('/users', usersRouter(env));
-  api.use('/shift-types', shiftTypesRouter(env));
+  api.use('/shift-types', shiftTypesRouter(ctx));
   api.use('/settings', settingsRouter(env));
-  api.use('/roster', rosterRouter(env));
+  api.use('/roster', rosterRouter(ctx));
+  api.use('/notifications', notificationsRouter(env));
+  api.use('/push', pushRouter(env));
   if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));
   app.use('/api', api);
 

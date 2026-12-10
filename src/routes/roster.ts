@@ -7,8 +7,14 @@ import {
   weekStartSchema,
   type Segment,
 } from '../contract';
-import type { Env } from '../config/env';
-import { addDays, currentWeekStart, weekDates, weeklyMinutes } from '../domain/roster-rules';
+import type { AppContext } from '../context';
+import {
+  addDays,
+  currentWeekStart,
+  todayIst,
+  weekDates,
+  weeklyMinutes,
+} from '../domain/roster-rules';
 import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
 import { requireAuth, requireRole } from '../middleware/auth';
@@ -25,6 +31,10 @@ const auditShape = (e: EntryDoc | null) =>
     segments: plainSegments(e.segments),
     note: e.note ?? null,
   };
+
+/** The trainer-visible part of an entry: shift code and times (a note alone is not a shift change). */
+const sameShift = (a: ReturnType<typeof auditShape>, b: ReturnType<typeof auditShape>) =>
+  a?.shiftCode === b?.shiftCode && JSON.stringify(a?.segments) === JSON.stringify(b?.segments);
 
 const trainerNotFound = () => new HttpError(404, 'Trainer not found', 'trainer_not_found');
 
@@ -44,7 +54,7 @@ function parseWeek(raw: unknown): string {
 
 const isDuplicateKey = (err: unknown) => (err as { code?: number }).code === 11000;
 
-export function rosterRouter(env: Env): Router {
+export function rosterRouter({ env, notifier, clock }: AppContext): Router {
   const router = Router();
   router.use(requireAuth(env));
 
@@ -83,11 +93,13 @@ export function rosterRouter(env: Env): Router {
       segments = plainSegments(type.segments);
     }
 
+    let notifyIds: string[] = [];
     const write = async () => {
       const session = await mongoose.startSession();
       try {
         let saved!: EntryDoc;
         await session.withTransaction(async () => {
+          notifyIds = [];
           const filter = { trainerId: input.trainerId, date: input.date };
           const before = await RosterEntry.findOne(filter).session(session);
           const beforeShape = auditShape(before);
@@ -116,6 +128,20 @@ export function rosterRouter(env: Env): Router {
             },
             { session },
           );
+          const changed = !sameShift(beforeShape, auditShape(saved));
+          if (changed && input.date >= todayIst(clock())) {
+            notifyIds = await notifier.notify(
+              [input.trainerId],
+              'shift_changed',
+              {
+                cause: 'roster_edit',
+                date: input.date,
+                shiftCode: saved.shiftCode,
+                segments: plainSegments(saved.segments),
+              },
+              { session },
+            );
+          }
         });
         return saved;
       } finally {
@@ -130,6 +156,7 @@ export function rosterRouter(env: Env): Router {
       if (!isDuplicateKey(err)) throw err;
       entry = await write(); // a parallel upsert created it first; retry once as an update
     }
+    await notifier.dispatch(notifyIds);
     res.json({ entry: entryDto(entry), week: await buildWeek(weekStartOf(input.date)) });
   });
 
@@ -137,10 +164,12 @@ export function rosterRouter(env: Env): Router {
     const date = isoDateSchema.parse(req.params.date);
     const { trainerId } = req.params;
     if (!isValidObjectId(trainerId)) throw trainerNotFound();
+    let notifyIds: string[] = [];
     const session = await mongoose.startSession();
     try {
       await session.withTransaction(async () => {
         const before = await RosterEntry.findOneAndDelete({ trainerId, date }, { session });
+        notifyIds = [];
         if (!before) return; // already unassigned: nothing changed, nothing to audit
         await audit(
           {
@@ -153,10 +182,19 @@ export function rosterRouter(env: Env): Router {
           },
           { session },
         );
+        if (date >= todayIst(clock())) {
+          notifyIds = await notifier.notify(
+            [String(trainerId)],
+            'shift_changed',
+            { cause: 'roster_edit', date, shiftCode: null, segments: [] },
+            { session },
+          );
+        }
       });
     } finally {
       await session.endSession();
     }
+    await notifier.dispatch(notifyIds);
     res.json({ week: await buildWeek(weekStartOf(date)) });
   });
 
