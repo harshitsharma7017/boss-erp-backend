@@ -5,6 +5,7 @@ import { pinoHttp } from 'pino-http';
 import type { Logger } from 'pino';
 import type { Env } from './config/env';
 import { createLogger } from './lib/logger';
+import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { ConsoleOtpSender, type OtpSender } from './lib/otp-sender';
 import { authRouter } from './routes/auth';
@@ -30,6 +31,7 @@ export function createApp({
   app.use(cookieParser());
 
   const api = express.Router();
+  api.use(csrfProtection);
   api.use(healthRouter);
   api.use('/auth', authRouter(env, otpSender));
   if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));

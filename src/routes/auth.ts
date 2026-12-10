@@ -6,6 +6,7 @@ import { HttpError } from '../lib/http-error';
 import type { OtpSender } from '../lib/otp-sender';
 import { SESSION_COOKIE, sessionCookieOptions, signSession } from '../lib/session';
 import { requireAuth } from '../middleware/auth';
+import { CSRF_COOKIE, csrfCookieOptions, setCsrfCookie } from '../middleware/csrf';
 import { OTP_MAX_ATTEMPTS, Otp } from '../models/otp';
 import { User } from '../models/user';
 
@@ -55,9 +56,21 @@ export function authRouter(env: Env, otpSender: OtpSender): Router {
 
     const token = await signSession(env, { id: user.id, role: user.role });
     res.cookie(SESSION_COOKIE, token, sessionCookieOptions(env));
+    setCsrfCookie(res, env);
     res.json({
       user: publicUserSchema.parse({ id: user.id, firstName: user.firstName, role: user.role }),
     });
+  });
+
+  // Issues (or re-issues) the readable csrf cookie; the web app calls this on load.
+  router.get('/csrf', (req, res) => {
+    const existing = req.cookies?.[CSRF_COOKIE];
+    const csrfToken = setCsrfCookie(
+      res,
+      env,
+      typeof existing === 'string' && existing ? existing : undefined,
+    );
+    res.json({ csrfToken });
   });
 
   router.get('/me', requireAuth(env), (req, res) => {
@@ -68,6 +81,7 @@ export function authRouter(env: Env, otpSender: OtpSender): Router {
   router.post('/logout', (_req, res) => {
     const { maxAge: _maxAge, ...clearOptions } = sessionCookieOptions(env);
     res.clearCookie(SESSION_COOKIE, clearOptions);
+    res.clearCookie(CSRF_COOKIE, csrfCookieOptions(env));
     res.json({ ok: true });
   });
 

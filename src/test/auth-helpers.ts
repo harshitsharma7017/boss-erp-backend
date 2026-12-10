@@ -33,3 +33,9 @@ export async function loginAs(app: Express, role: keyof typeof PHONES) {
   if (res.status !== 200) throw new Error(`login failed: ${res.status}`);
   return agent;
 }
+
+/** Fetches the csrf token for an agent (the cookie is stored on the agent). */
+export async function csrfToken(agent: ReturnType<typeof request.agent>): Promise<string> {
+  const res = await agent.get('/api/auth/csrf');
+  return res.body.csrfToken as string;
+}

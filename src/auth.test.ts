@@ -5,7 +5,7 @@ import type { OtpSender } from './lib/otp-sender';
 import { User } from './models/user';
 import { Otp } from './models/otp';
 import { assertNoPhone } from './test/assert-no-phone';
-import { DEV_CODE, PHONES, createUser, loginAs } from './test/auth-helpers';
+import { DEV_CODE, PHONES, createUser, csrfToken, loginAs } from './test/auth-helpers';
 import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
 
 const sent: { phone: string; code: string }[] = [];
@@ -126,7 +126,8 @@ describe('/me and logout', () => {
   it('logout clears the cookie', async () => {
     await createUser('member');
     const agent = await loginAs(app, 'member');
-    await agent.post('/api/auth/logout').expect(200);
+    const token = await csrfToken(agent);
+    await agent.post('/api/auth/logout').set('X-CSRF-Token', token).expect(200);
     expect((await agent.get('/api/auth/me')).status).toBe(401);
   });
 });
