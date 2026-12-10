@@ -14,16 +14,23 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  */
 const EXEMPT_PATHS = new Set(['/auth/otp/request', '/auth/otp/verify']);
 
-export function csrfCookieOptions(env: Pick<Env, 'NODE_ENV'>): CookieOptions {
+export function csrfCookieOptions(
+  env: Pick<Env, 'COOKIE_DOMAIN' | 'COOKIE_SECURE'>,
+): CookieOptions {
   return {
     httpOnly: false, // the web app reads it and echoes it in X-CSRF-Token (double submit)
     sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
+    secure: env.COOKIE_SECURE,
+    domain: env.COOKIE_DOMAIN,
     path: '/',
   };
 }
 
-export function setCsrfCookie(res: Response, env: Pick<Env, 'NODE_ENV'>, token?: string): string {
+export function setCsrfCookie(
+  res: Response,
+  env: Pick<Env, 'COOKIE_DOMAIN' | 'COOKIE_SECURE'>,
+  token?: string,
+): string {
   const value = token ?? randomBytes(32).toString('hex');
   res.cookie(CSRF_COOKIE, value, csrfCookieOptions(env));
   return value;

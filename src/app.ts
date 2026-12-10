@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import express, { type Express } from 'express';
 import cookieParser from 'cookie-parser';
+import cors from 'cors';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { Logger } from 'pino';
@@ -35,6 +36,15 @@ export function createApp({
       express.static(fileURLToPath(new URL('../seed-media', import.meta.url))),
     );
   }
+  // Cross-origin web app: only allowlisted origins get CORS headers (with credentials).
+  app.use(
+    cors({
+      origin: (origin, cb) => cb(null, !!origin && env.WEB_ORIGINS.includes(origin)),
+      credentials: true,
+      allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
+      methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    }),
+  );
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 

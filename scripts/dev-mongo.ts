@@ -2,8 +2,10 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 
+process.env.MONGOMS_VERSION ??= '8.0.17';
+
 // Persistent single-node replica set so transactions work in local dev (no Docker needed).
-const dbPath = resolve(import.meta.dirname, '../../../.dev-db');
+const dbPath = resolve(import.meta.dirname, '../.dev-db');
 mkdirSync(dbPath, { recursive: true });
 
 const replSet = await MongoMemoryReplSet.create({

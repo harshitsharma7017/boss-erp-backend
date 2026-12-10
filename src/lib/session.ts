@@ -1,16 +1,19 @@
 import { SignJWT, jwtVerify } from 'jose';
 import type { CookieOptions } from 'express';
-import type { Role } from '@boss/shared';
+import type { Role } from '../contract';
 import type { Env } from '../config/env';
 
 export const SESSION_COOKIE = 'boss_session';
 export const SESSION_SECONDS = 7 * 24 * 60 * 60;
 
-export function sessionCookieOptions(env: Pick<Env, 'NODE_ENV'>): CookieOptions {
+export function sessionCookieOptions(
+  env: Pick<Env, 'COOKIE_DOMAIN' | 'COOKIE_SECURE'>,
+): CookieOptions {
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
+    secure: env.COOKIE_SECURE,
+    domain: env.COOKIE_DOMAIN,
     path: '/',
     maxAge: SESSION_SECONDS * 1000,
   };
