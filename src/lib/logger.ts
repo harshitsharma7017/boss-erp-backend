@@ -1,0 +1,22 @@
+import { pino, type Logger } from 'pino';
+import type { Env } from '../config/env';
+
+export const REDACT_PATHS = [
+  'req.headers.cookie',
+  'req.headers.authorization',
+  'req.headers["x-csrf-token"]',
+  'res.headers["set-cookie"]',
+  'phone',
+  '*.phone',
+  'req.body.phone',
+];
+
+export function createLogger(env: Pick<Env, 'NODE_ENV'>): Logger {
+  return pino({
+    level: env.NODE_ENV === 'test' ? 'silent' : 'info',
+    redact: { paths: REDACT_PATHS, censor: '[redacted]' },
+    ...(env.NODE_ENV === 'development'
+      ? { transport: { target: 'pino-pretty', options: { colorize: true } } }
+      : {}),
+  });
+}
