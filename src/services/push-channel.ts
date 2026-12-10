@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import { sendNotification } from 'web-push';
 import type { Env } from '../config/env';
 import { renderPushText, type NotificationChannel, type SendResult } from '../domain/notifications';
 import { PushSubscription } from '../models/push-subscription';
@@ -17,7 +17,7 @@ export function createPushChannel(env: VapidEnv, sender?: PushSender): Notificat
   const send: PushSender =
     sender ??
     ((sub, payload) =>
-      webpush.sendNotification(sub, payload, {
+      sendNotification(sub, payload, {
         TTL: 3600,
         vapidDetails: {
           subject: env.VAPID_SUBJECT!,
