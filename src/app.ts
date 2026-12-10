@@ -12,6 +12,7 @@ import { errorHandler, notFoundHandler } from './middleware/error';
 import { authRouter } from './routes/auth';
 import { healthRouter } from './routes/health';
 import { rbacProbeRouter } from './routes/rbac-probe';
+import { usersRouter } from './routes/users';
 
 export interface AppDeps {
   env: Env;
@@ -46,6 +47,7 @@ export function createApp({ env, logger = createLogger(env) }: AppDeps): Express
   api.use(csrfProtection);
   api.use(healthRouter);
   api.use('/auth', authRouter(env));
+  api.use('/users', usersRouter(env));
   if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));
   app.use('/api', api);
 

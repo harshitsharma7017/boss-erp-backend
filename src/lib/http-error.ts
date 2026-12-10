@@ -17,6 +17,9 @@ export class HttpError extends Error {
   static forbidden(message = 'Forbidden') {
     return new HttpError(403, message, 'forbidden');
   }
+  static conflict(message = 'Conflict') {
+    return new HttpError(409, message, 'conflict');
+  }
   static notFound(message = 'Not found') {
     return new HttpError(404, message, 'not_found');
   }
