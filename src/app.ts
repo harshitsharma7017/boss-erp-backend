@@ -13,6 +13,7 @@ import { Notifier } from './services/notifier';
 import { createLogger } from './lib/logger';
 import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/error';
+import { attendanceRouter } from './routes/attendance';
 import { authRouter } from './routes/auth';
 import { healthRouter } from './routes/health';
 import { notificationsRouter } from './routes/notifications';
@@ -71,6 +72,7 @@ export function createApp({
   api.use('/shift-types', shiftTypesRouter(ctx));
   api.use('/settings', settingsRouter(env));
   api.use('/roster', rosterRouter(ctx));
+  api.use('/attendance', attendanceRouter(ctx));
   api.use('/requests', requestsRouter(ctx));
   api.use('/notifications', notificationsRouter(env));
   api.use('/push', pushRouter(env));
