@@ -2,6 +2,24 @@
 export const SHIFT_CODES = ['MORNING', 'EVENING', 'SPLIT', 'OFF'] as const;
 export type ShiftCode = (typeof SHIFT_CODES)[number];
 
+/** A roster entry is a shift type or CUSTOM (own segments, no shift type). */
+export const ROSTER_ENTRY_CODES = [...SHIFT_CODES, 'CUSTOM'] as const;
+export type RosterEntryCode = (typeof ROSTER_ENTRY_CODES)[number];
+
+export const COVER_BLOCKS = ['MORNING', 'EVENING'] as const;
+export type CoverBlock = (typeof COVER_BLOCKS)[number];
+
+export const DAY_TYPES = ['WEEKDAY', 'SUNDAY'] as const;
+export type DayType = (typeof DAY_TYPES)[number];
+
+/** Exact number of segments each shift type has. */
+export const SHIFT_SEGMENT_COUNTS: Record<ShiftCode, number> = {
+  MORNING: 1,
+  EVENING: 1,
+  SPLIT: 2,
+  OFF: 0,
+};
+
 /** Times are "HH:mm" in Asia/Kolkata. */
 export interface Segment {
   start: string;

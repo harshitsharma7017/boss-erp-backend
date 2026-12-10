@@ -8,6 +8,13 @@ import {
   createUserSchema,
   loginSchema,
   passwordSchema,
+  rosterFlagSchema,
+  segmentSchema,
+  timeSchema,
+  updateRosterSettingsRequestSchema,
+  updateShiftTypeRequestSchema,
+  upsertRosterEntryRequestSchema,
+  weekStartSchema,
   phoneSchema,
   publicUserSchema,
 } from './index';
@@ -75,5 +82,70 @@ describe('schemas', () => {
       phone: '+919000000001',
     });
     expect(parsed).toEqual({ id: '1', firstName: 'Asha', role: 'member' });
+  });
+});
+
+describe('roster schemas', () => {
+  const day = { trainerId: 't1', date: '2026-12-10' };
+  it('times are HH:mm in 30-minute steps; end is after start', () => {
+    expect(timeSchema.safeParse('06:30').success).toBe(true);
+    expect(timeSchema.safeParse('06:15').success).toBe(false);
+    expect(segmentSchema.safeParse({ start: '06:00', end: '06:00' }).success).toBe(false);
+    expect(segmentSchema.safeParse({ start: '22:00', end: '02:00' }).success).toBe(false);
+  });
+
+  it('week start must be a Monday', () => {
+    expect(weekStartSchema.safeParse('2026-12-07').success).toBe(true);
+    expect(weekStartSchema.safeParse('2026-12-08').success).toBe(false);
+    expect(weekStartSchema.safeParse('2026-02-30').success).toBe(false);
+  });
+
+  it('CUSTOM needs 1-2 ordered segments; other codes forbid them', () => {
+    const seg = { start: '06:00', end: '10:00' };
+    const ok = (v: object) => upsertRosterEntryRequestSchema.safeParse({ ...day, ...v }).success;
+    expect(ok({ shiftCode: 'CUSTOM', segments: [seg] })).toBe(true);
+    expect(ok({ shiftCode: 'CUSTOM' })).toBe(false);
+    expect(ok({ shiftCode: 'CUSTOM', segments: [] })).toBe(false);
+    expect(ok({ shiftCode: 'CUSTOM', segments: [seg, { start: '09:00', end: '12:00' }] })).toBe(
+      false,
+    );
+    expect(ok({ shiftCode: 'MORNING', segments: [seg] })).toBe(false);
+    expect(ok({ shiftCode: 'MORNING', note: 'x'.repeat(141) })).toBe(false);
+    expect(ok({ shiftCode: 'OFF', note: null })).toBe(true);
+  });
+
+  it('settings need exactly four distinct cover rules', () => {
+    const blocks = {
+      MORNING: { start: '06:00', end: '12:00' },
+      EVENING: { start: '16:00', end: '22:00' },
+    };
+    const rule = (block: string, dayType: string) => ({ block, dayType, requiredCount: 3 });
+    const four = [
+      rule('MORNING', 'WEEKDAY'),
+      rule('MORNING', 'SUNDAY'),
+      rule('EVENING', 'WEEKDAY'),
+      rule('EVENING', 'SUNDAY'),
+    ];
+    const parse = (coverRules: unknown[], graceMinutes = 0) =>
+      updateRosterSettingsRequestSchema.safeParse({ blocks, graceMinutes, coverRules }).success;
+    expect(parse(four)).toBe(true);
+    expect(parse(four.slice(1))).toBe(false);
+    expect(parse([...four.slice(1), rule('MORNING', 'SUNDAY')])).toBe(false);
+    expect(parse(four, 61)).toBe(false);
+  });
+
+  it('shift type update takes segments and an optional applyFrom', () => {
+    const r = updateShiftTypeRequestSchema.safeParse({
+      segments: [{ start: '05:30', end: '11:30' }],
+      applyFrom: '2026-12-14',
+    });
+    expect(r.success).toBe(true);
+  });
+
+  it('flags are a discriminated union', () => {
+    expect(
+      rosterFlagSchema.safeParse({ type: 'OVER_48', trainerId: 't', minutes: 3360 }).success,
+    ).toBe(true);
+    expect(rosterFlagSchema.safeParse({ type: 'GAP', trainerId: 't' }).success).toBe(false);
   });
 });

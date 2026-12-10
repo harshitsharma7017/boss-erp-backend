@@ -1,12 +1,15 @@
-import type { Segment } from '../contract/shifts';
+import {
+  COVER_BLOCKS,
+  DAY_TYPES,
+  type Segment,
+  type CoverBlock,
+  type DayType,
+} from '../contract/shifts';
 
 export const TIMEZONE = 'Asia/Kolkata';
 
-export const COVER_BLOCKS = ['MORNING', 'EVENING'] as const;
-export type CoverBlock = (typeof COVER_BLOCKS)[number];
-
-export const DAY_TYPES = ['WEEKDAY', 'SUNDAY'] as const;
-export type DayType = (typeof DAY_TYPES)[number];
+export { COVER_BLOCKS, DAY_TYPES };
+export type { CoverBlock, DayType };
 
 /** Defaults stored in the `settings` collection and editable by the owner (Sprint 1). */
 export const DEFAULT_SETTINGS = {

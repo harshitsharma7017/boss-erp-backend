@@ -4,3 +4,4 @@ export * from './shifts';
 export * from './audit';
 export * from './schemas/auth';
 export * from './schemas/user';
+export * from './schemas/roster';
