@@ -6,6 +6,7 @@ export const AUDIT_ACTIONS = [
   'settings.update',
   'request.approve',
   'request.decline',
+  'request.cancel',
   'post.hide',
   'post.delete',
   'user.create',

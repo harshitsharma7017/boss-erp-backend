@@ -5,3 +5,7 @@ export * from './audit';
 export * from './schemas/auth';
 export * from './schemas/user';
 export * from './schemas/roster';
+export * from './notifications';
+export * from './schemas/requests';
+export * from './schemas/attendance';
+export * from './schemas/notifications';
