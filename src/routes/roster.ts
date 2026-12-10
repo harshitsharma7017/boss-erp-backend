@@ -9,10 +9,10 @@ import {
 } from '../contract';
 import type { AppContext } from '../context';
 import {
-  addDays,
   currentWeekStart,
   todayIst,
   weekDates,
+  weekStartOf,
   weeklyMinutes,
 } from '../domain/roster-rules';
 import { audit } from '../lib/audit';
@@ -37,12 +37,6 @@ const sameShift = (a: ReturnType<typeof auditShape>, b: ReturnType<typeof auditS
   a?.shiftCode === b?.shiftCode && JSON.stringify(a?.segments) === JSON.stringify(b?.segments);
 
 const trainerNotFound = () => new HttpError(404, 'Trainer not found', 'trainer_not_found');
-
-/** Monday of the week that contains `date`. */
-const weekStartOf = (date: string) => {
-  const sinceMonday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
-  return addDays(date, -sinceMonday);
-};
 
 function parseWeek(raw: unknown): string {
   if (raw === undefined) return currentWeekStart();

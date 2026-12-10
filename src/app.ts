@@ -18,6 +18,7 @@ import { healthRouter } from './routes/health';
 import { notificationsRouter } from './routes/notifications';
 import { pushRouter } from './routes/push';
 import { rbacProbeRouter } from './routes/rbac-probe';
+import { requestsRouter } from './routes/requests';
 import { rosterRouter } from './routes/roster';
 import { settingsRouter } from './routes/settings';
 import { shiftTypesRouter } from './routes/shift-types';
@@ -70,6 +71,7 @@ export function createApp({
   api.use('/shift-types', shiftTypesRouter(ctx));
   api.use('/settings', settingsRouter(env));
   api.use('/roster', rosterRouter(ctx));
+  api.use('/requests', requestsRouter(ctx));
   api.use('/notifications', notificationsRouter(env));
   api.use('/push', pushRouter(env));
   if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));

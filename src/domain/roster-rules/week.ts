@@ -33,3 +33,7 @@ export const weekDates = (weekStart: string): string[] =>
 /** Sunday is SUNDAY; Monday to Saturday is WEEKDAY (decision log). */
 export const dayTypeOf = (date: string): DayType =>
   new Date(utcMs(date)).getUTCDay() === 0 ? 'SUNDAY' : 'WEEKDAY';
+
+/** Monday of the week that contains `date`. */
+export const weekStartOf = (date: string): string =>
+  addDays(date, -((new Date(utcMs(date)).getUTCDay() + 6) % 7));
