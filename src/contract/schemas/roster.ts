@@ -21,7 +21,10 @@ const SEGMENTS_MESSAGE = 'Segments must be in order and must not overlap';
 export const isoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .refine((d) => new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d, 'Invalid date');
+  .refine((d) => {
+    const ms = Date.parse(`${d}T00:00:00Z`);
+    return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === d;
+  }, 'Invalid date');
 
 export const weekStartSchema = isoDateSchema.refine(
   (d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 1,

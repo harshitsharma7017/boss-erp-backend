@@ -12,6 +12,7 @@ import { errorHandler, notFoundHandler } from './middleware/error';
 import { authRouter } from './routes/auth';
 import { healthRouter } from './routes/health';
 import { rbacProbeRouter } from './routes/rbac-probe';
+import { rosterRouter } from './routes/roster';
 import { settingsRouter } from './routes/settings';
 import { shiftTypesRouter } from './routes/shift-types';
 import { usersRouter } from './routes/users';
@@ -52,6 +53,7 @@ export function createApp({ env, logger = createLogger(env) }: AppDeps): Express
   api.use('/users', usersRouter(env));
   api.use('/shift-types', shiftTypesRouter(env));
   api.use('/settings', settingsRouter(env));
+  api.use('/roster', rosterRouter(env));
   if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));
   app.use('/api', api);
 

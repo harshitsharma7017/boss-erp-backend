@@ -98,6 +98,7 @@ describe('roster schemas', () => {
     expect(weekStartSchema.safeParse('2026-12-07').success).toBe(true);
     expect(weekStartSchema.safeParse('2026-12-08').success).toBe(false);
     expect(weekStartSchema.safeParse('2026-02-30').success).toBe(false);
+    expect(weekStartSchema.safeParse('nope').success).toBe(false);
   });
 
   it('CUSTOM needs 1-2 ordered segments; other codes forbid them', () => {
