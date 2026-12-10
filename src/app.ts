@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import express, { type Express } from 'express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
@@ -27,6 +28,13 @@ export function createApp({
   app.disable('x-powered-by');
   app.use(pinoHttp({ logger }));
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  // Placeholder images for the seeded feed; development and test only.
+  if (env.NODE_ENV !== 'production') {
+    app.use(
+      '/media/seed',
+      express.static(fileURLToPath(new URL('../seed-media', import.meta.url))),
+    );
+  }
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 

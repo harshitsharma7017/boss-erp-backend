@@ -1,0 +1,21 @@
+import { Types } from 'mongoose';
+
+/** Deterministic ObjectIds so fixtures reference each other and reseeds are stable. */
+export const KIND = {
+  user: 1,
+  shiftType: 2,
+  coverRule: 3,
+  roster: 4,
+  buddyProfile: 5,
+  block: 6,
+  channel: 7,
+  post: 8,
+  story: 9,
+  report: 10,
+} as const;
+
+export function oid(kind: number, n: number): Types.ObjectId {
+  return Types.ObjectId.createFromHexString(
+    kind.toString(16).padStart(4, '0') + n.toString(16).padStart(20, '0'),
+  );
+}

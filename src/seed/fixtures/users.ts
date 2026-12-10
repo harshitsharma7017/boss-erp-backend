@@ -1,0 +1,59 @@
+import type { Role, UserStatus } from '@boss/shared';
+import type { Types } from 'mongoose';
+import { KIND, oid } from './ids';
+
+export interface UserFixture {
+  _id: Types.ObjectId;
+  key: string;
+  role: Role;
+  firstName: string;
+  phone: string; // clearly fake: +9190000000xx
+  gender: 'male' | 'female' | 'other';
+  dateOfBirth?: Date;
+  status: UserStatus;
+}
+
+const u = (
+  n: number,
+  key: string,
+  role: Role,
+  firstName: string,
+  gender: UserFixture['gender'],
+  dob?: string,
+): UserFixture => ({
+  _id: oid(KIND.user, n),
+  key,
+  role,
+  firstName,
+  phone: `+91900000${String(n).padStart(4, '0')}`,
+  gender,
+  ...(dob ? { dateOfBirth: new Date(dob) } : {}),
+  status: 'active',
+});
+
+export const USERS: UserFixture[] = [
+  u(1, 'owner', 'owner', 'Boss', 'male'),
+  u(2, 'admin', 'admin', 'Priya', 'female'),
+  // Trainers. A = 50 h with one Off day, B = 42 h no Off day, C = 56 h (7 Splits).
+  u(11, 'trainerA', 'trainer', 'Rahul', 'male'),
+  u(12, 'trainerB', 'trainer', 'Neha', 'female'),
+  u(13, 'trainerC', 'trainer', 'Amit', 'male'),
+  u(14, 'trainerD', 'trainer', 'Vikram', 'male'),
+  u(15, 'trainerE', 'trainer', 'Sana', 'female'),
+  // Members
+  u(21, 'aarav', 'member', 'Aarav', 'male', '1996-04-12'),
+  u(22, 'diya', 'member', 'Diya', 'female', '1999-09-30'),
+  u(23, 'kabir', 'member', 'Kabir', 'male', '1993-01-22'),
+  u(24, 'meera', 'member', 'Meera', 'female', '1990-07-05'),
+  u(25, 'rohan', 'member', 'Rohan', 'male', '2000-11-18'),
+  u(26, 'ishaan', 'member', 'Ishaan', 'male', '1998-02-27'),
+];
+
+export const byKey = (key: string): UserFixture => {
+  const user = USERS.find((x) => x.key === key);
+  if (!user) throw new Error(`unknown fixture user ${key}`);
+  return user;
+};
+
+export const TRAINERS = USERS.filter((x) => x.role === 'trainer');
+export const MEMBERS = USERS.filter((x) => x.role === 'member');
