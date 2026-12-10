@@ -38,7 +38,12 @@ describe('login and session cookie', () => {
     expect(cookie).not.toMatch(/Secure/i);
     expect(cookieList(res).some((c) => c.startsWith('csrf='))).toBe(true);
     expect(res.body).toEqual({
-      user: { id: expect.any(String), firstName: 'Asha', role: 'member' },
+      user: {
+        id: expect.any(String),
+        firstName: 'Asha',
+        email: 'member@boss.test',
+        role: 'member',
+      },
       mustChangePassword: false,
     });
     assertNoPhone(res.body);
