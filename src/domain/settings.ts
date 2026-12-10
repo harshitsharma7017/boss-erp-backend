@@ -1,4 +1,4 @@
-import type { Segment } from './shifts';
+import type { Segment } from '../contract/shifts';
 
 export const TIMEZONE = 'Asia/Kolkata';
 

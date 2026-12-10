@@ -1,5 +1,5 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
-import { ROLES, USER_STATUSES } from '@boss/shared';
+import { ROLES, USER_STATUSES } from '../contract';
 
 export const GENDERS = ['male', 'female', 'other'] as const;
 

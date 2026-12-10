@@ -1,5 +1,5 @@
 import type { ClientSession, Types } from 'mongoose';
-import type { AuditAction } from '@boss/shared';
+import type { AuditAction } from '../contract';
 import { AuditLog } from '../models/audit-log';
 
 export interface AuditEntry {

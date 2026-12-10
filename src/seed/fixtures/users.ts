@@ -1,4 +1,4 @@
-import type { Role, UserStatus } from '@boss/shared';
+import type { Role, UserStatus } from '../../contract';
 import type { Types } from 'mongoose';
 import { KIND, oid } from './ids';
 

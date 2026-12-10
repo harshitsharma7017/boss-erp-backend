@@ -1,20 +1,27 @@
 {
-  "name": "@boss/api",
+  "name": "boss-erp-backend",
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "description": "BOSS Fitness Gym ERP backend: Express 5 API on MongoDB",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "dev:db": "tsx scripts/dev-mongo.ts",
-    "seed": "tsx --env-file-if-exists=../../.env scripts/seed.ts",
+    "seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
     "build": "tsup",
-    "start": "node --env-file-if-exists=../../.env dist/index.js",
+    "start": "node --env-file-if-exists=.env dist/index.js",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
-    "@boss/shared": "*",
     "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
     "express": "^5.3.0",
     "helmet": "^9.0.0",
     "jose": "^6.3.1",
@@ -24,14 +31,23 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.17",
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.4",
     "@types/supertest": "^7.2.1",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
     "mongodb-memory-server": "^12.0.0",
     "pino-pretty": "^13.2.0",
+    "prettier": "^3.10.2",
     "supertest": "^7.3.2",
     "tsup": "^9.0.0",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
   }
 }

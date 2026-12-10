@@ -1,11 +1,11 @@
+import { DEFAULT_SETTINGS } from '../../domain/settings';
 import {
-  DEFAULT_SETTINGS,
   DEFAULT_SHIFT_SEGMENTS,
   SHIFT_CODES,
   SHIFT_NAMES,
   type Segment,
   type ShiftCode,
-} from '@boss/shared';
+} from '../../contract';
 import type { Types } from 'mongoose';
 import { KIND, oid } from './ids';
 import { byKey } from './users';

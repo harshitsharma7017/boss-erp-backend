@@ -1,6 +1,6 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
-import { otpRequestSchema, otpVerifySchema, publicUserSchema } from '@boss/shared';
+import { otpRequestSchema, otpVerifySchema, publicUserSchema } from '../contract';
 import type { Env } from '../config/env';
 import { HttpError } from '../lib/http-error';
 import type { OtpSender } from '../lib/otp-sender';

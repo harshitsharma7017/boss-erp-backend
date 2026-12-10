@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express';
 import { isValidObjectId } from 'mongoose';
-import type { Role } from '@boss/shared';
+import type { Role } from '../contract';
 import type { Env } from '../config/env';
 import { HttpError } from '../lib/http-error';
 import { SESSION_COOKIE, verifySession } from '../lib/session';

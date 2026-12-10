@@ -1,4 +1,4 @@
-import { publicUserSchema, type Segment } from '@boss/shared';
+import { publicUserSchema, type Segment } from '../contract';
 import { describe, expect, it } from 'vitest';
 import { assertNoPhone } from '../test/assert-no-phone';
 import { buildFixtures, type Fixtures } from './fixtures';

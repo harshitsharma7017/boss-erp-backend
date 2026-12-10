@@ -6,6 +6,4 @@ export default defineConfig({
   target: 'node24',
   platform: 'node',
   clean: true,
-  // @boss/shared is consumed as TypeScript source, so bundle it.
-  noExternal: ['@boss/shared'],
 });
