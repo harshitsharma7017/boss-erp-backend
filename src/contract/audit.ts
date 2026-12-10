@@ -3,6 +3,8 @@ export const AUDIT_ACTIONS = [
   'roster.entry.update',
   'roster.entry.delete',
   'shift_type.update',
+  'shift_type.create',
+  'shift_type.archive',
   'settings.update',
   'request.approve',
   'request.decline',

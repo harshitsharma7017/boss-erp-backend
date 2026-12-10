@@ -81,7 +81,7 @@ export function rosterRouter({ env, notifier, clock }: AppContext): Router {
     let shiftTypeId: unknown = null;
     let segments: Segment[] = input.segments ?? [];
     if (input.shiftCode !== 'CUSTOM') {
-      const type = await ShiftType.findOne({ code: input.shiftCode });
+      const type = await ShiftType.findOne({ code: input.shiftCode, active: true });
       if (!type) throw new HttpError(404, 'Shift type not found', 'shift_type_not_found');
       shiftTypeId = type._id;
       segments = plainSegments(type.segments);

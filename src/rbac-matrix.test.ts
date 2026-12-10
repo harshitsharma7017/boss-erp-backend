@@ -22,6 +22,9 @@ interface Endpoint {
 
 // S-01: every Sprint 2 endpoint against every role, anonymous and missing CSRF.
 const ENDPOINTS: Endpoint[] = [
+  { method: 'get', path: '/api/shift-types/catalog', allowed: ANY },
+  { method: 'post', path: '/api/shift-types', allowed: ['owner'], body: {} },
+  { method: 'delete', path: '/api/shift-types/X_ABCD1234', allowed: ['owner'] },
   { method: 'get', path: '/api/requests/partners', allowed: ['trainer'] },
   { method: 'post', path: '/api/requests', allowed: ['trainer'], body: {} },
   { method: 'get', path: '/api/requests/mine', allowed: ['trainer'] },

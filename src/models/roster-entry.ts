@@ -1,5 +1,4 @@
 import { Schema, model } from 'mongoose';
-import { ROSTER_ENTRY_CODES } from '../contract';
 
 const segmentSchema = new Schema({ start: String, end: String }, { _id: false });
 
@@ -7,7 +6,8 @@ const rosterEntrySchema = new Schema(
   {
     trainerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     date: { type: String, required: true }, // IST calendar day, YYYY-MM-DD
-    shiftCode: { type: String, enum: ROSTER_ENTRY_CODES, required: true },
+    // Built-in code, CUSTOM, or an owner-made X_ code (validated by the API).
+    shiftCode: { type: String, required: true },
     // null for CUSTOM entries
     shiftTypeId: { type: Schema.Types.ObjectId, ref: 'ShiftType', default: null },
     // Snapshot, always authoritative: editing a shift type never changes existing entries.

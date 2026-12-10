@@ -2,9 +2,23 @@
 export const SHIFT_CODES = ['MORNING', 'EVENING', 'SPLIT', 'OFF'] as const;
 export type ShiftCode = (typeof SHIFT_CODES)[number];
 
-/** A roster entry is a shift type or CUSTOM (own segments, no shift type). */
+/** Built-in codes the rules and requests depend on; they can be edited but never deleted. */
+export const isBuiltInShiftCode = (code: string): code is ShiftCode =>
+  (SHIFT_CODES as readonly string[]).includes(code);
+
+/** Owner-made shift types get a generated code: X_ plus 8 upper-case letters or digits. */
+export const CUSTOM_SHIFT_CODE_PATTERN = /^X_[A-Z0-9]{8}$/;
+
+/** Small fixed palette for custom shift types (null = neutral). */
+export const SHIFT_COLORS = ['sky', 'teal', 'violet', 'amber', 'rose', 'slate'] as const;
+export type ShiftColor = (typeof SHIFT_COLORS)[number];
+
+/**
+ * A roster entry is a built-in shift type, an owner-made type (X_ code), or CUSTOM
+ * (own segments, no shift type).
+ */
 export const ROSTER_ENTRY_CODES = [...SHIFT_CODES, 'CUSTOM'] as const;
-export type RosterEntryCode = (typeof ROSTER_ENTRY_CODES)[number];
+export type RosterEntryCode = string;
 
 export const COVER_BLOCKS = ['MORNING', 'EVENING'] as const;
 export type CoverBlock = (typeof COVER_BLOCKS)[number];
