@@ -16,11 +16,14 @@ const MANAGES: Partial<Record<Role, readonly Role[]>> = {
 
 const canManage = (actor: Role, target: Role) => !!MANAGES[actor]?.includes(target);
 
-function toListItem(u: InstanceType<typeof User>) {
+/** Phone goes only to owner/admin, and only for users they manage or themselves. */
+function toListItem(u: InstanceType<typeof User>, actor?: { id: string; role: Role }) {
+  const visible = !!actor && (u.id === actor.id || canManage(actor.role, u.role));
   return userListItemSchema.parse({
     id: u.id,
     firstName: u.firstName,
     email: u.email,
+    phone: visible ? (u.phone ?? null) : null,
     role: u.role,
     status: u.status,
     mustChangePassword: u.mustChangePassword,
@@ -34,15 +37,15 @@ export function usersRouter(env: Env): Router {
 
   async function loadManaged(actorRole: Role, id: string) {
     if (!isValidObjectId(id)) throw HttpError.notFound();
-    const target = await User.findById(id);
+    const target = await User.findById(id).select('+phone');
     if (!target) throw HttpError.notFound();
     if (!canManage(actorRole, target.role)) throw HttpError.forbidden();
     return target;
   }
 
-  router.get('/', async (_req, res) => {
-    const users = await User.find({}).sort({ createdAt: 1 });
-    res.json({ users: users.map(toListItem) });
+  router.get('/', async (req, res) => {
+    const users = await User.find({}).select('+phone').sort({ createdAt: 1 });
+    res.json({ users: users.map((u) => toListItem(u, req.user!)) });
   });
 
   router.post('/', async (req, res) => {
@@ -71,7 +74,7 @@ export function usersRouter(env: Env): Router {
       entityId: user.id,
       after: { email: user.email, role: user.role, firstName: user.firstName },
     });
-    res.status(201).json({ user: toListItem(user), temporaryPassword });
+    res.status(201).json({ user: toListItem(user, actor), temporaryPassword });
   });
 
   router.post('/:id/reset-password', async (req, res) => {
@@ -107,7 +110,7 @@ export function usersRouter(env: Env): Router {
       before,
       after: { status: 'suspended' },
     });
-    res.json({ user: toListItem(target) });
+    res.json({ user: toListItem(target, req.user!) });
   });
 
   router.post('/:id/activate', async (req, res) => {
@@ -123,7 +126,7 @@ export function usersRouter(env: Env): Router {
       before,
       after: { status: 'active' },
     });
-    res.json({ user: toListItem(target) });
+    res.json({ user: toListItem(target, req.user!) });
   });
 
   return router;

@@ -1,6 +1,11 @@
 import { Router, type Response } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
-import { authSessionSchema, changePasswordSchema, loginSchema } from '../contract';
+import {
+  authSessionSchema,
+  changePasswordSchema,
+  loginSchema,
+  updatePhoneSchema,
+} from '../contract';
 import type { Env } from '../config/env';
 import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
@@ -22,6 +27,7 @@ interface SessionUser {
   id: string;
   firstName: string;
   email: string;
+  phone?: string | null;
   role: 'owner' | 'admin' | 'trainer' | 'member';
   tokenVersion: number;
   mustChangePassword: boolean;
@@ -31,7 +37,13 @@ async function startSession(env: Env, res: Response, user: SessionUser) {
   const token = await signSession(env, user);
   res.cookie(SESSION_COOKIE, token, sessionCookieOptions(env));
   return authSessionSchema.parse({
-    user: { id: user.id, firstName: user.firstName, email: user.email, role: user.role },
+    user: {
+      id: user.id,
+      firstName: user.firstName,
+      email: user.email,
+      phone: user.phone ?? null,
+      role: user.role,
+    },
     mustChangePassword: user.mustChangePassword,
   });
 }
@@ -59,7 +71,7 @@ export function authRouter(env: Env): Router {
     const { email, password } = loginSchema.parse(req.body);
     const invalid = () => HttpError.unauthorized('Invalid email or password');
 
-    const user = await User.findOne({ email }).select('+passwordHash');
+    const user = await User.findOne({ email }).select('+passwordHash +phone');
     if (!user || !user.passwordHash) {
       await verifyDummy(password);
       throw invalid();
@@ -84,8 +96,44 @@ export function authRouter(env: Env): Router {
   });
 
   router.get('/me', requireAuth(env, { allowPasswordChange: true }), (req, res) => {
-    const { id, firstName, email, role, mustChangePassword } = req.user!;
-    res.json(authSessionSchema.parse({ user: { id, firstName, email, role }, mustChangePassword }));
+    const { id, firstName, email, phone, role, mustChangePassword } = req.user!;
+    res.json(
+      authSessionSchema.parse({ user: { id, firstName, email, phone, role }, mustChangePassword }),
+    );
+  });
+
+  // The signed-in user sets or updates their own contact number.
+  router.patch('/me', requireAuth(env), async (req, res) => {
+    const { phone } = updatePhoneSchema.parse(req.body);
+    const user = await User.findById(req.user!.id).select('+phone');
+    if (!user) throw HttpError.unauthorized();
+    const before = user.phone ?? null;
+    try {
+      user.phone = phone;
+      await user.save();
+    } catch (err) {
+      if ((err as { code?: number }).code === 11000) {
+        throw HttpError.conflict('That mobile number is already in use');
+      }
+      throw err;
+    }
+    // Audit rows hold only the last four digits, so the log never needs to be treated as PII.
+    const mask = (v: string | null) => (v ? `******${v.slice(-4)}` : null);
+    await audit({
+      actorId: user.id,
+      action: 'user.update_phone',
+      entity: 'user',
+      entityId: user.id,
+      before: { phone: mask(before) },
+      after: { phone: mask(phone) },
+    });
+    const { id, firstName, email, role, mustChangePassword } = user;
+    res.json(
+      authSessionSchema.parse({
+        user: { id, firstName, email, phone, role },
+        mustChangePassword,
+      }),
+    );
   });
 
   router.post(
@@ -93,7 +141,7 @@ export function authRouter(env: Env): Router {
     requireAuth(env, { allowPasswordChange: true }),
     async (req, res) => {
       const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
-      const user = await User.findById(req.user!.id).select('+passwordHash');
+      const user = await User.findById(req.user!.id).select('+passwordHash +phone');
       if (!user || !user.passwordHash) throw HttpError.unauthorized();
       if (!(await verifyPassword(user.passwordHash, currentPassword))) {
         throw HttpError.badRequest('Current password is incorrect');

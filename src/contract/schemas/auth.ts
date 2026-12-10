@@ -35,11 +35,14 @@ export const createUserSchema = z.object({
   email: emailSchema,
   firstName: z.string().trim().min(1).max(60),
   role: z.enum(CREATABLE_ROLES),
-  phone: phoneSchema.optional(),
+  phone: phoneSchema,
   gender: z.enum(['male', 'female', 'other']).optional(),
   dateOfBirth: z.coerce.date().optional(),
 });
 export type CreateUser = z.infer<typeof createUserSchema>;
+
+export const updatePhoneSchema = z.object({ phone: phoneSchema });
+export type UpdatePhone = z.infer<typeof updatePhoneSchema>;
 
 export const authSessionSchema = z.object({
   user: sessionUserSchema,

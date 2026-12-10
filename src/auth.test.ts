@@ -3,8 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { AuditLog } from './models/audit-log';
 import { User } from './models/user';
-import { assertNoPhone } from './test/assert-no-phone';
 import {
+  PHONES,
   TEST_PASSWORD,
   createUser,
   csrfToken,
@@ -42,11 +42,11 @@ describe('login and session cookie', () => {
         id: expect.any(String),
         firstName: 'Asha',
         email: 'member@boss.test',
+        phone: '+919000000004',
         role: 'member',
       },
       mustChangePassword: false,
     });
-    assertNoPhone(res.body);
     expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|argon2/);
   });
 
@@ -117,15 +117,21 @@ describe('login and session cookie', () => {
 });
 
 describe('/me and logout', () => {
-  it('returns the user with their own email, and no phone', async () => {
+  it('returns the user with their own email and phone', async () => {
     await createUser('member', { firstName: 'Asha' });
     const agent = await loginAs(app, 'member');
     const res = await agent.get('/api/auth/me');
     expect(res.status).toBe(200);
-    expect(Object.keys(res.body.user).sort()).toEqual(['email', 'firstName', 'id', 'role']);
+    expect(Object.keys(res.body.user).sort()).toEqual([
+      'email',
+      'firstName',
+      'id',
+      'phone',
+      'role',
+    ]);
     expect(res.body.user.email).toBe('member@boss.test');
+    expect(res.body.user.phone).toBe('+919000000004'); // their own, nobody else's
     expect(res.body.mustChangePassword).toBe(false);
-    assertNoPhone(res.body);
     expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|argon2/);
   });
 
@@ -247,5 +253,46 @@ describe('RBAC and suspension', () => {
     expect(user!.phone).toBeUndefined();
     expect(user!.passwordHash).toBeUndefined();
     expect(JSON.stringify(user)).not.toContain('9000000004');
+  });
+});
+
+describe('PATCH /auth/me (own phone)', () => {
+  const patch = async (agent: Awaited<ReturnType<typeof loginAs>>, body: object) =>
+    agent
+      .patch('/api/auth/me')
+      .set('X-CSRF-Token', await csrfToken(agent))
+      .send(body);
+
+  it('sets the phone, returns the session and audits it masked', async () => {
+    await createUser('member', { phone: null });
+    const agent = await loginAs(app, 'member');
+    expect((await agent.get('/api/auth/me')).body.user.phone).toBeNull();
+    const res = await patch(agent, { phone: '+919876543210' });
+    expect(res.status).toBe(200);
+    expect(res.body.user.phone).toBe('+919876543210');
+    expect((await agent.get('/api/auth/me')).body.user.phone).toBe('+919876543210');
+    const entry = await AuditLog.findOne({ action: 'user.update_phone' }).lean();
+    expect(JSON.stringify(entry)).not.toContain('98765');
+    expect(JSON.stringify(entry)).toContain('3210');
+  });
+
+  it('rejects invalid numbers with 400 and duplicates with 409', async () => {
+    await createUser('member', { phone: null });
+    await createUser('trainer'); // PHONES.trainer
+    const agent = await loginAs(app, 'member');
+    expect((await patch(agent, { phone: '12345' })).status).toBe(400);
+    expect((await patch(agent, {})).status).toBe(400);
+    const dup = await patch(agent, { phone: PHONES.trainer });
+    expect(dup.status).toBe(409);
+    expect(dup.body.error.message).toMatch(/already in use/);
+  });
+
+  it('needs a session and a CSRF token', async () => {
+    await createUser('member');
+    expect((await request(app).patch('/api/auth/me').send({ phone: '+919876543210' })).status).toBe(
+      403,
+    );
+    const agent = await loginAs(app, 'member');
+    expect((await agent.patch('/api/auth/me').send({ phone: '+919876543210' })).status).toBe(403);
   });
 });

@@ -114,6 +114,10 @@ describe('buddy and feed fixtures', () => {
       expect(s.expiresAt.getTime() - s.createdAt.getTime()).toBe(24 * 3600_000);
   });
 
+  it('every user has a distinct phone', () => {
+    expect(new Set(f.users.map((u) => u.phone)).size).toBe(f.users.length);
+  });
+
   it('every phone is a fake +9190000000xx number', () => {
     for (const u of f.users) expect(u.phone).toMatch(/^\+91900000\d{4}$/);
   });

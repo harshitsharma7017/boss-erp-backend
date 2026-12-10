@@ -12,6 +12,7 @@ export const AUDIT_ACTIONS = [
   'user.create',
   'user.reset_password',
   'user.change_password',
+  'user.update_phone',
   'user.suspend',
   'user.activate',
 ] as const;

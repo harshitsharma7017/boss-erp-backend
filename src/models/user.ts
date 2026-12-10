@@ -13,7 +13,8 @@ const userSchema = new Schema(
     mustChangePassword: { type: Boolean, default: false, required: true },
     // Bumped on password change/reset and suspension; sessions carry it and must match.
     tokenVersion: { type: Number, default: 0, required: true },
-    // Optional contact only (not a login). Never selected by default, never returned by any API.
+    // Required for new users (not a login); older users may lack it. Never selected by default.
+    // Returned only to the user themself and to owner/admin for users they manage; never in buddy or feed.
     phone: { type: String, unique: true, sparse: true, select: false },
     gender: { type: String, enum: GENDERS },
     // Members only; captured at front-desk creation for the 18+ check.

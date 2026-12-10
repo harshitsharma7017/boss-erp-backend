@@ -12,7 +12,7 @@ Rules:
 - `src/contract/` depends only on zod and imports nothing from outside the folder.
   Settings and notification constants live in `src/domain/`.
 - Roster cover, 48-hour and weekly-off logic lives only in the rules engine (here, never in the web app).
-- Never return phone numbers from buddy or feed endpoints (phone is an optional contact only).
+- Never return phone numbers from buddy or feed endpoints. Phone is required for every user; only the user themself and owner/admin (for users they manage) ever receive it (see ../docs/decisions.md, "Phone numbers").
 - Sign-in is email + password (argon2id). No public sign-up: staff create users and hand over the
   one-time temporary password. Seeded users share `SEED_PASSWORD` (see `.env.example`).
 - Every task has acceptance criteria in `../docs`; write tests for them.

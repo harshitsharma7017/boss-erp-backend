@@ -11,6 +11,7 @@ export interface AuthUser {
   role: Role;
   firstName: string;
   email: string;
+  phone: string | null;
   mustChangePassword: boolean;
 }
 
@@ -36,7 +37,7 @@ export function requireAuth(
     if (typeof token !== 'string') throw HttpError.unauthorized(NOT_AUTHENTICATED);
     const session = await verifySession(env, token);
     if (!session || !isValidObjectId(session.sub)) throw HttpError.unauthorized(NOT_AUTHENTICATED);
-    const user = await User.findById(session.sub);
+    const user = await User.findById(session.sub).select('+phone');
     // ver mismatch = password changed/reset or user suspended since this session was issued.
     if (!user || user.status !== 'active' || user.tokenVersion !== session.ver) {
       throw HttpError.unauthorized(NOT_AUTHENTICATED);
@@ -49,6 +50,7 @@ export function requireAuth(
       role: user.role,
       firstName: user.firstName,
       email: user.email,
+      phone: user.phone ?? null,
       mustChangePassword: user.mustChangePassword,
     };
     next();

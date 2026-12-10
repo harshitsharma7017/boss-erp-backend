@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { ROLES, USER_STATUSES } from '../roles';
 
-/** The only user shape allowed in buddy, feed and /me responses. No phone, no last name. */
+/** The only user shape allowed in buddy and feed responses. No phone, no email, no last name. */
 export const publicUserSchema = z.object({
   id: z.string(),
   firstName: z.string(),
@@ -10,8 +10,12 @@ export const publicUserSchema = z.object({
 });
 export type PublicUser = z.infer<typeof publicUserSchema>;
 
-/** The signed-in user's own view (login, /me, change-password): adds their own email. Never for buddy or feed. */
-export const sessionUserSchema = publicUserSchema.extend({ email: z.string() });
+/** The signed-in user's own view (login, /me, change-password): adds their own email and phone. Never for buddy or feed. */
+export const sessionUserSchema = publicUserSchema.extend({
+  email: z.string(),
+  /** Their own contact number; null until they add one. Never in buddy or feed shapes. */
+  phone: z.string().nullable(),
+});
 export type SelfUser = z.infer<typeof sessionUserSchema>;
 
 /** One row of the staff Users screen. Never carries phone or any hash. */
@@ -19,6 +23,8 @@ export const userListItemSchema = z.object({
   id: z.string(),
   firstName: z.string(),
   email: z.string(),
+  /** Only for owner/admin callers, and only for users they manage (and themselves); else null. */
+  phone: z.string().nullable(),
   role: z.enum(ROLES),
   status: z.enum(USER_STATUSES),
   mustChangePassword: z.boolean(),

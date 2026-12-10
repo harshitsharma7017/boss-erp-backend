@@ -73,9 +73,11 @@ describe('schemas', () => {
   });
 
   it('createUserSchema never allows the owner role', () => {
-    const base = { email: 'a@b.co', firstName: 'A' };
+    const base = { email: 'a@b.co', firstName: 'A', phone: '+919000000001' };
     expect(createUserSchema.safeParse({ ...base, role: 'member' }).success).toBe(true);
     expect(createUserSchema.safeParse({ ...base, role: 'owner' }).success).toBe(false);
+    const { phone: _p, ...noPhone } = base;
+    expect(createUserSchema.safeParse({ ...noPhone, role: 'member' }).success).toBe(false);
   });
 
   it('publicUserSchema strips phone and extra fields', () => {

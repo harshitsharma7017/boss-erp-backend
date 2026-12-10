@@ -3,13 +3,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { AuditLog } from './models/audit-log';
 import { User } from './models/user';
-import { assertNoPhone } from './test/assert-no-phone';
 import {
   createUser,
   csrfToken,
   emailFor,
   login,
   loginAs,
+  PHONES,
   type TestRole,
 } from './test/auth-helpers';
 import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
@@ -31,20 +31,56 @@ async function post(agent: Agent, url: string, body: object = {}) {
     .set('X-CSRF-Token', await csrfToken(agent))
     .send(body);
 }
-const newUser = (role: string, email = 'new@boss.test') => ({ email, firstName: 'Nia', role });
+let phoneSeq = 0;
+const newUser = (role: string, email = 'new@boss.test') => ({
+  email,
+  firstName: 'Nia',
+  role,
+  phone: `+91980000${String(1000 + phoneSeq++)}`,
+});
 const idOf = async (role: TestRole) => (await User.findOne({ role }))!.id as string;
 
 describe('GET /users', () => {
-  it('lists users for owner and admin without phone or hashes', async () => {
-    for (const role of ['owner', 'admin'] as const) {
+  it('lists users for owner and admin without hashes; phones follow who they manage', async () => {
+    const phones = async (role: 'owner' | 'admin') => {
       const res = await (await loginAs(app, role)).get('/api/users');
       expect(res.status).toBe(200);
       expect(res.body.users).toHaveLength(4);
       expect(Object.keys(res.body.users[0]).sort()).toEqual(
-        ['createdAt', 'email', 'firstName', 'id', 'mustChangePassword', 'role', 'status'].sort(),
+        [
+          'createdAt',
+          'email',
+          'firstName',
+          'id',
+          'mustChangePassword',
+          'phone',
+          'role',
+          'status',
+        ].sort(),
       );
-      assertNoPhone(res.body);
+      return Object.fromEntries(
+        res.body.users.map((u: { role: string; phone: string }) => [u.role, u.phone]),
+      );
+    };
+    // Owner sees everyone; admin sees trainer, member and self, but not the owner.
+    expect(await phones('owner')).toEqual(PHONES);
+    expect(await phones('admin')).toEqual({ ...PHONES, owner: null });
+    for (const role of ['owner', 'admin'] as const) {
+      const res = await (await loginAs(app, role)).get('/api/users');
       expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|argon2|tokenVersion/);
+    }
+  });
+
+  it('trainer and member never read another user phone from any user endpoint', async () => {
+    for (const role of ['trainer', 'member'] as const) {
+      const agent = await loginAs(app, role);
+      expect((await agent.get('/api/users')).status).toBe(403);
+      const me = await agent.get('/api/auth/me');
+      expect(JSON.stringify(me.body)).not.toMatch(/\+919000000001|\+919000000002/);
+      const others = Object.entries(PHONES)
+        .filter(([r]) => r !== role)
+        .map(([, p]) => p);
+      for (const p of others) expect(JSON.stringify(me.body)).not.toContain(p);
     }
   });
 
@@ -92,11 +128,10 @@ describe('POST /users', () => {
 
   it('returns a 14 char temporary password once; it is stored only as a hash and works once', async () => {
     const owner = await loginAs(app, 'owner');
-    const res = await post(owner, '/api/users', { ...newUser('member'), phone: '+919000000099' });
+    const res = await post(owner, '/api/users', newUser('member'));
     expect(res.status).toBe(201);
     const { temporaryPassword, user } = res.body;
     expect(temporaryPassword).toMatch(/^[A-Za-z0-9]{14}$/);
-    assertNoPhone(user);
     expect(JSON.stringify(user)).not.toContain(temporaryPassword);
 
     const stored = (await User.findById(user.id).select('+passwordHash'))!;
@@ -128,6 +163,14 @@ describe('POST /users', () => {
     expect((await post(owner, '/api/users', { ...newUser('member'), phone: '123' })).status).toBe(
       400,
     );
+  });
+
+  it('rejects a missing phone and a duplicate phone', async () => {
+    const owner = await loginAs(app, 'owner');
+    const { phone: _p, ...noPhone } = newUser('member');
+    expect((await post(owner, '/api/users', noPhone)).status).toBe(400);
+    const dup = { ...newUser('member', 'dup@boss.test'), phone: PHONES.member };
+    expect((await post(owner, '/api/users', dup)).status).toBe(409);
   });
 
   it('requires a CSRF token', async () => {
