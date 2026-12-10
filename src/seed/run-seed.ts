@@ -1,6 +1,10 @@
 import mongoose from 'mongoose';
 import { hashPassword } from '../lib/password';
 import { CoverRule } from '../models/cover-rule';
+import { Attendance } from '../models/attendance';
+import { Notification } from '../models/notification';
+import { PushSubscription } from '../models/push-subscription';
+import { Request } from '../models/request';
 import { RosterEntry } from '../models/roster-entry';
 import { Settings } from '../models/settings';
 import { ShiftType } from '../models/shift-type';
@@ -26,6 +30,10 @@ export async function runSeed(
     Settings.syncIndexes(),
     CoverRule.syncIndexes(),
     RosterEntry.syncIndexes(),
+    Request.syncIndexes(),
+    Attendance.syncIndexes(),
+    Notification.syncIndexes(),
+    PushSubscription.syncIndexes(),
   ]);
   const passwordHash = await hashPassword(password); // one shared dev password for every user
   await User.insertMany(users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));
