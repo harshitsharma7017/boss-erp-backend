@@ -25,6 +25,9 @@ const userSchema = new Schema(
     // Set by moderation; the member cannot opt in again until cleared.
     buddyRestrictedAt: { type: Date, default: null },
     buddyRestrictedBy: { type: Schema.Types.ObjectId, default: null },
+    // Set by Community moderation (Sprint 6); read by feed eligibility and visibility.
+    feedRestrictedAt: { type: Date, default: null },
+    feedRestrictedBy: { type: Schema.Types.ObjectId, default: null },
     status: { type: String, enum: USER_STATUSES, default: 'active', required: true },
   },
   {

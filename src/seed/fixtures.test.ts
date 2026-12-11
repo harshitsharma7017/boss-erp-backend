@@ -2,11 +2,12 @@ import { publicUserSchema } from '../contract';
 import { computeWeek, currentWeekStart, weekDates } from '../domain/roster-rules';
 import { describe, expect, it } from 'vitest';
 import { assertNoPhone } from '../test/assert-no-phone';
+import { extractTags } from '../domain/feed/tags';
 import { buildFixtures, type Fixtures } from './fixtures';
 import { byKey } from './fixtures/users';
 
 const NOW = new Date('2026-12-10T08:00:00.000Z'); // Thursday
-const f: Fixtures = buildFixtures('http://localhost:4000/media/seed', NOW);
+const f: Fixtures = buildFixtures(NOW);
 
 const dates = weekDates(currentWeekStart(NOW));
 const blocks = f.settings[0]!.blocks;
@@ -83,7 +84,7 @@ describe('roster fixtures', () => {
   });
 
   it('week computation uses Asia/Kolkata (Sunday 23:00 UTC is already Monday in IST)', () => {
-    const sundayNightUtc = buildFixtures('x', new Date('2026-12-13T20:00:00.000Z'));
+    const sundayNightUtc = buildFixtures(new Date('2026-12-13T20:00:00.000Z'));
     expect(sundayNightUtc.rosterEntries[0]!.date).toBe('2026-12-14');
   });
 });
@@ -99,6 +100,32 @@ describe('buddy and feed fixtures', () => {
     expect(f.stories).toHaveLength(10);
     expect(f.stories.filter((s) => s.isChallenge)).toHaveLength(1);
     expect(f.reports).toHaveLength(2);
+  });
+
+  it('channels have slugs and order; captions carry real tags, never #number', () => {
+    expect(f.channels.map((c) => c.slug)).toEqual([
+      'general',
+      'transformations',
+      'nutrition',
+      'challenges',
+    ]);
+    expect(f.channels.map((c) => c.order)).toEqual([1, 2, 3, 4]);
+    for (const p of f.posts) {
+      expect(p.caption).not.toMatch(/#\d/);
+      expect(p.tags).toEqual(extractTags(p.caption));
+      expect(p.tags.length).toBeGreaterThan(0);
+      expect(p.commentCount).toBe(0);
+    }
+  });
+
+  it('post like counts are derived from real like rows by other members', () => {
+    for (const p of f.posts) {
+      const likes = f.postLikes.filter((l) => l.postId.equals(p._id));
+      expect(likes).toHaveLength(p.likeCount);
+      expect(likes.some((l) => l.userId.equals(p.authorId))).toBe(false);
+      expect(new Set(likes.map((l) => String(l.userId))).size).toBe(likes.length);
+    }
+    expect(f.posts.some((p) => p.likeCount === 5)).toBe(true);
   });
 
   it('women-only profiles belong to female members', () => {
@@ -162,7 +189,13 @@ describe('buddy and feed fixtures', () => {
         publicUserSchema.parse({ id: u._id.toString(), firstName: u.firstName, role: u.role }),
       );
     const payload = JSON.parse(
-      JSON.stringify({ posts: f.posts, stories: f.stories, reports: f.reports, authors }),
+      JSON.stringify({
+        posts: f.posts,
+        stories: f.stories,
+        reports: f.reports,
+        postLikes: f.postLikes,
+        authors,
+      }),
     );
     assertNoPhone(payload);
     const text = JSON.stringify(payload);

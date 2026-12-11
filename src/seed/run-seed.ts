@@ -7,29 +7,53 @@ import { BuddyInvite } from '../models/buddy-invite';
 import { BuddyMatch } from '../models/buddy-match';
 import { BuddyProfile } from '../models/buddy-profile';
 import { BuddySkip } from '../models/buddy-skip';
+import { Channel } from '../models/channel';
+import { Media } from '../models/media';
 import { Notification } from '../models/notification';
+import { Post } from '../models/post';
+import { PostLike } from '../models/post-like';
 import { PushSubscription } from '../models/push-subscription';
+import { Report } from '../models/report';
 import { Request } from '../models/request';
 import { RosterEntry } from '../models/roster-entry';
+import { SavedPost } from '../models/saved-post';
 import { Settings } from '../models/settings';
 import { ShiftType } from '../models/shift-type';
+import { Story } from '../models/story';
 import { User } from '../models/user';
+import type { ProcessedImage } from '../services/media/process-image';
+import type { MediaStore } from '../services/media/store';
 import { buildFixtures } from './fixtures';
+import { KIND, oid } from './fixtures/ids';
+import { copyVariants, deleteVariants, processSeedImages } from './seed-media';
 
 export const DEFAULT_SEED_PASSWORD = 'BossFitness#2026';
 
+function embed(mediaId: unknown, img: ProcessedImage) {
+  const v = (n: 'full' | 'medium' | 'thumb') => ({
+    key: img.variants[n].key,
+    width: img.variants[n].width,
+    height: img.variants[n].height,
+  });
+  return {
+    mediaId,
+    width: img.width,
+    height: img.height,
+    blurhash: img.blurhash,
+    variants: { full: v('full'), medium: v('medium'), thumb: v('thumb') },
+  };
+}
+
 /** Drops the connected database and inserts the QA test data (04 QA Test Plan, section 2). */
 export async function runSeed(
-  mediaBaseUrl: string,
+  store: MediaStore,
   now = new Date(),
   password = DEFAULT_SEED_PASSWORD,
 ) {
-  const f = buildFixtures(mediaBaseUrl, now);
+  const f = buildFixtures(now);
   const db = mongoose.connection.db!;
   await db.dropDatabase();
 
-  const { users, shiftTypes, coverRules, settings, rosterEntries, buddyProfiles, blocks, ...rest } =
-    f;
   await Promise.all([
     User.syncIndexes(),
     ShiftType.syncIndexes(),
@@ -45,23 +69,81 @@ export async function runSeed(
     BuddyInvite.syncIndexes(),
     BuddyMatch.syncIndexes(),
     Block.syncIndexes(),
+    Channel.syncIndexes(),
+    Media.syncIndexes(),
+    Post.syncIndexes(),
+    PostLike.syncIndexes(),
+    SavedPost.syncIndexes(),
+    Story.syncIndexes(),
+    Report.syncIndexes(),
   ]);
   const passwordHash = await hashPassword(password); // one shared dev password for every user
-  await User.insertMany(users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));
-  await ShiftType.insertMany(shiftTypes);
-  await Settings.insertMany(settings);
-  await CoverRule.insertMany(coverRules);
-  await RosterEntry.insertMany(rosterEntries);
-  await BuddyProfile.insertMany(buddyProfiles);
-  await Block.insertMany(blocks);
+  await User.insertMany(f.users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));
+  await ShiftType.insertMany(f.shiftTypes);
+  await Settings.insertMany(f.settings);
+  await CoverRule.insertMany(f.coverRules);
+  await RosterEntry.insertMany(f.rosterEntries);
+  await BuddyProfile.insertMany(f.buddyProfiles);
+  await Block.insertMany(f.blocks);
+  await Channel.insertMany(f.channels);
 
-  // Collections without Mongoose models yet (feed) are written with the native driver (TD-03 field names).
-  for (const [name, docs] of Object.entries(rest)) {
-    await db.collection(name).insertMany(docs as never[]);
+  // Seed photos go through the real image pipeline once, then are copied per post and story.
+  const base = await processSeedImages(store, now);
+  const mediaRows: Record<string, unknown>[] = [];
+  let n = 0;
+  const posts = [];
+  for (const [i, p] of f.posts.entries()) {
+    const img = await copyVariants(store, base[p.mediaSeed]!, `post/seed/${i + 1}`);
+    const mediaId = oid(KIND.media, ++n);
+    mediaRows.push(
+      mediaRow(mediaId, p.authorId, 'post', p.clientId, img, p.createdAt, p._id, null),
+    );
+    const { mediaSeed: _s, ...rest } = p;
+    posts.push({ ...rest, updatedAt: p.createdAt, media: [embed(mediaId, img)] });
   }
-  await db.collection('posts').createIndex({ status: 1, createdAt: -1 });
-  await db.collection('posts').createIndex({ channelId: 1, createdAt: -1 });
-  await db.collection('reports').createIndex({ status: 1, createdAt: 1 });
-  await db.collection('stories').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  const stories = [];
+  for (const [i, s] of f.stories.entries()) {
+    const img = await copyVariants(store, base[s.mediaSeed]!, `story/seed/${i + 1}`);
+    const mediaId = oid(KIND.media, ++n);
+    mediaRows.push(
+      mediaRow(mediaId, s.authorId, 'story', s.clientId, img, s.createdAt, s._id, s.expiresAt),
+    );
+    const { mediaSeed: _s, ...rest } = s;
+    stories.push({ ...rest, media: embed(mediaId, img) });
+  }
+  for (const img of base) await deleteVariants(store, img);
+
+  await Media.insertMany(mediaRows);
+  await Post.insertMany(posts);
+  await PostLike.insertMany(f.postLikes);
+  await Story.insertMany(stories);
+  await Report.insertMany(f.reports);
   return f;
+}
+
+function mediaRow(
+  _id: unknown,
+  ownerId: unknown,
+  kind: 'post' | 'story',
+  clientId: string,
+  img: ProcessedImage,
+  createdAt: Date,
+  attachedId: unknown,
+  expiresAt: Date | null,
+) {
+  const v = (n: 'full' | 'medium' | 'thumb') => img.variants[n];
+  return {
+    _id,
+    ownerId,
+    kind,
+    status: 'attached',
+    clientId,
+    width: img.width,
+    height: img.height,
+    blurhash: img.blurhash,
+    variants: { full: v('full'), medium: v('medium'), thumb: v('thumb') },
+    attachedTo: { type: kind, id: attachedId },
+    expiresAt,
+    createdAt,
+  };
 }

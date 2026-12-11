@@ -1,0 +1,36 @@
+import { Schema, model, type InferSchemaType } from 'mongoose';
+import { ROLES } from '../contract';
+import { embeddedMediaSchema } from './embedded-media';
+
+/** Sprint 6 adds `hidden` and `deleted`. */
+export const POST_STATUSES = ['published', 'removed'] as const;
+
+const postSchema = new Schema(
+  {
+    authorId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    authorRole: { type: String, enum: ROLES, required: true },
+    caption: { type: String, default: '', maxlength: 500 },
+    channelId: { type: Schema.Types.ObjectId, ref: 'Channel', required: true },
+    tags: { type: [String], default: [], validate: (v: string[]) => v.length <= 5 },
+    status: { type: String, enum: POST_STATUSES, default: 'published', required: true },
+    media: { type: [embeddedMediaSchema], default: [] },
+    likeCount: { type: Number, default: 0, min: 0, required: true },
+    commentCount: { type: Number, default: 0, min: 0, required: true },
+    clientId: { type: String },
+    removedAt: { type: Date, default: null },
+    createdAt: { type: Date, default: Date.now, required: true },
+    updatedAt: { type: Date, default: Date.now, required: true },
+  },
+  { collection: 'posts', versionKey: false },
+);
+postSchema.index({ status: 1, createdAt: -1, _id: -1 });
+postSchema.index({ channelId: 1, status: 1, createdAt: -1 });
+postSchema.index({ tags: 1, status: 1, createdAt: -1 });
+postSchema.index({ authorId: 1, createdAt: -1 });
+postSchema.index(
+  { authorId: 1, clientId: 1 },
+  { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } },
+);
+
+export const Post = model('Post', postSchema);
+export type PostDoc = InferSchemaType<typeof postSchema> & { id: string };

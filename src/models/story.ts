@@ -1,0 +1,29 @@
+import { Schema, model, type InferSchemaType } from 'mongoose';
+import { ROLES } from '../contract';
+import { embeddedMediaSchema } from './embedded-media';
+
+const storySchema = new Schema(
+  {
+    authorId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    authorRole: { type: String, enum: ROLES, required: true },
+    media: { type: embeddedMediaSchema, required: true },
+    caption: { type: String, default: '', maxlength: 140 },
+    isChallenge: { type: Boolean, default: false, required: true },
+    pinned: { type: Boolean, default: false, required: true },
+    status: { type: String, enum: ['published', 'removed'], default: 'published', required: true },
+    clientId: { type: String },
+    createdAt: { type: Date, default: Date.now, required: true },
+    expiresAt: { type: Date, required: true },
+  },
+  { collection: 'stories', versionKey: false },
+);
+storySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+storySchema.index({ status: 1, expiresAt: 1 });
+storySchema.index({ authorId: 1, createdAt: -1 });
+storySchema.index(
+  { authorId: 1, clientId: 1 },
+  { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } },
+);
+
+export const Story = model('Story', storySchema);
+export type StoryDoc = InferSchemaType<typeof storySchema> & { id: string };

@@ -1,76 +1,106 @@
 import type { Types } from 'mongoose';
+import { extractTags } from '../../domain/feed/tags';
 import { KIND, oid } from './ids';
 import { MEMBERS, byKey } from './users';
 
+/** The 12 source images in seed-media/. Each is run through the real pipeline once and copied per post. */
+export const SEED_IMAGE_COUNT = 12;
 export const MEDIA_FILES = Array.from(
-  { length: 12 },
+  { length: SEED_IMAGE_COUNT },
   (_, i) => `seed-${String(i + 1).padStart(2, '0')}.svg`,
 );
 
-export const CHANNELS = ['General', 'Transformations', 'Nutrition', 'Challenges'].map(
-  (name, i) => ({
-    _id: oid(KIND.channel, i + 1),
-    name,
-  }),
-);
+export const CHANNELS = [
+  { slug: 'general', name: 'General' },
+  { slug: 'transformations', name: 'Transformations' },
+  { slug: 'nutrition', name: 'Nutrition' },
+  { slug: 'challenges', name: 'Challenges' },
+].map((c, i) => ({ _id: oid(KIND.channel, i + 1), ...c, order: i + 1, active: true }));
 
 const CAPTIONS = [
-  'Leg day done.',
-  'Morning session complete.',
-  'New personal best today.',
-  'Meal prep for the week.',
-  'Consistency over intensity.',
-  'Back and biceps.',
-  'Cardio finisher.',
-  'Stretching after a long day.',
+  'Leg day done. #legday #gym',
+  'Morning session complete. #fitness',
+  'New personal best today. #pb #gym',
+  'Meal prep for the week. #mealprep #nutrition',
+  'Consistency over intensity. #consistency',
+  'Back and biceps. #gym #backday',
+  'Cardio finisher. #cardio #fitness',
+  'Stretching after a long day. #mobility',
 ];
+
+/** A deterministic client id so a reseed is stable (the API requires a UUID from real clients). */
+export const seedClientId = (kind: number, n: number) =>
+  `00000000-0000-4000-8000-${kind.toString(16).padStart(4, '0')}${n.toString(16).padStart(8, '0')}`;
 
 export interface PostFixture {
   _id: Types.ObjectId;
   authorId: Types.ObjectId;
+  authorRole: 'member';
   caption: string;
   channelId: Types.ObjectId;
   tags: string[];
   status: 'published';
-  media: { url: string; thumbUrl: string; blurhash: string; width: number; height: number }[];
+  /** Index into the 12 processed seed images; replaced by embedded media when seeding. */
+  mediaSeed: number;
   likeCount: number;
   commentCount: number;
+  clientId: string;
   createdAt: Date;
 }
 
-export function buildPosts(mediaBaseUrl: string, now: Date): PostFixture[] {
+export function buildPosts(now: Date): PostFixture[] {
   return Array.from({ length: 120 }, (_, i) => {
-    const file = MEDIA_FILES[i % MEDIA_FILES.length]!;
-    const url = `${mediaBaseUrl}/${file}`;
+    const caption = CAPTIONS[i % CAPTIONS.length]!;
     return {
       _id: oid(KIND.post, i + 1),
       authorId: MEMBERS[i % MEMBERS.length]!._id,
-      caption: `${CAPTIONS[i % CAPTIONS.length]!} #${i + 1}`,
+      authorRole: 'member' as const,
+      caption,
       channelId: CHANNELS[i % CHANNELS.length]!._id,
-      tags: [i % 2 === 0 ? 'gym' : 'fitness'],
+      tags: extractTags(caption),
       status: 'published' as const,
-      media: [
-        { url, thumbUrl: url, blurhash: 'L6PZfSi_.AyE_3t7t7R**0o#DgR4', width: 1080, height: 1350 },
-      ],
-      likeCount: (i * 7) % 40,
-      commentCount: (i * 3) % 9,
+      mediaSeed: i % SEED_IMAGE_COUNT,
+      likeCount: likersFor(i).length,
+      commentCount: 0,
+      clientId: seedClientId(KIND.post, i + 1),
       // one post every 30 minutes going back in time
       createdAt: new Date(now.getTime() - i * 30 * 60_000),
     };
   });
 }
 
+/** Members who liked post i (never its author): 0 to 5 of them, rotating. */
+function likersFor(i: number): Types.ObjectId[] {
+  const author = i % MEMBERS.length;
+  const count = (i * 5) % 6;
+  return Array.from({ length: count }, (_, k) => MEMBERS[(author + 1 + k) % MEMBERS.length]!._id);
+}
+
+export function buildPostLikes(posts: PostFixture[]) {
+  return posts.flatMap((p, i) =>
+    likersFor(i).map((userId) => ({
+      postId: p._id,
+      userId,
+      createdAt: new Date(p.createdAt.getTime() + 60_000),
+    })),
+  );
+}
+
 export interface StoryFixture {
   _id: Types.ObjectId;
   authorId: Types.ObjectId;
-  mediaUrl: string;
+  authorRole: 'owner' | 'member';
+  caption: string;
+  mediaSeed: number;
   isChallenge: boolean;
   pinned: boolean;
+  status: 'published';
+  clientId: string;
   createdAt: Date;
   expiresAt: Date;
 }
 
-export function buildStories(mediaBaseUrl: string, now: Date): StoryFixture[] {
+export function buildStories(now: Date): StoryFixture[] {
   const owner = byKey('owner')._id;
   return Array.from({ length: 10 }, (_, i) => {
     const challenge = i === 0;
@@ -78,9 +108,13 @@ export function buildStories(mediaBaseUrl: string, now: Date): StoryFixture[] {
     return {
       _id: oid(KIND.story, i + 1),
       authorId: challenge ? owner : MEMBERS[i % MEMBERS.length]!._id,
-      mediaUrl: `${mediaBaseUrl}/${MEDIA_FILES[i % MEDIA_FILES.length]!}`,
+      authorRole: challenge ? ('owner' as const) : ('member' as const),
+      caption: challenge ? '30-day plank challenge starts today' : '',
+      mediaSeed: i % SEED_IMAGE_COUNT,
       isChallenge: challenge,
       pinned: challenge,
+      status: 'published' as const,
+      clientId: seedClientId(KIND.story, i + 1),
       createdAt,
       expiresAt: new Date(createdAt.getTime() + 24 * 3600_000),
     };

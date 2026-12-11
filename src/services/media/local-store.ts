@@ -1,4 +1,4 @@
-import { mkdir, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { MediaStore } from './store';
 
@@ -26,6 +26,10 @@ export class LocalDiskMediaStore implements MediaStore {
     const full = this.resolve(key);
     await mkdir(path.dirname(full), { recursive: true });
     await writeFile(full, data);
+  }
+
+  async get(key: string): Promise<Buffer> {
+    return readFile(this.resolve(key));
   }
 
   async delete(key: string): Promise<void> {
