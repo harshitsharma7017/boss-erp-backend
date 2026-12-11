@@ -1,4 +1,4 @@
-import { Schema, model } from 'mongoose';
+import { Schema, model, type InferSchemaType } from 'mongoose';
 import { REPORT_CONTEXTS, REPORT_REASONS, REPORT_STATUSES } from '../contract';
 
 /** Shares the `reports` collection with the seeded post reports (Sprint 6 feed). */
@@ -27,3 +27,6 @@ reportSchema.index({ reporterId: 1, createdAt: -1 });
 reportSchema.index({ status: 1, createdAt: 1 });
 
 export const Report = model('Report', reportSchema);
+
+/** The fields of a report plus its string id; what loaded documents are read as. */
+export type ReportDoc = InferSchemaType<typeof reportSchema> & { id: string };

@@ -15,6 +15,7 @@ import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { attendanceRouter } from './routes/attendance';
 import { authRouter } from './routes/auth';
+import { adminSafetyRouter } from './routes/admin-safety';
 import { blocksRouter } from './routes/blocks';
 import { buddyRouter } from './routes/buddy';
 import { healthRouter } from './routes/health';
@@ -82,6 +83,7 @@ export function createApp({
   api.use('/buddy', buddyRouter(ctx));
   api.use('/blocks', blocksRouter(ctx));
   api.use('/reports', reportsRouter(ctx));
+  api.use('/admin', adminSafetyRouter(ctx));
   if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));
   app.use('/api', api);
 

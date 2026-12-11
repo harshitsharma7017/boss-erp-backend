@@ -60,6 +60,30 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'post', path: `/api/buddy/invites/${ID}/cancel`, allowed: ['member'] },
   { method: 'get', path: '/api/buddy/matches', allowed: ['member'] },
   { method: 'post', path: `/api/buddy/matches/${ID}/seen`, allowed: ['member'] },
+  { method: 'get', path: `/api/buddy/matches/${ID}/booking-suggestion`, allowed: ['member'] },
+  { method: 'post', path: `/api/buddy/matches/${ID}/book`, allowed: ['member'], body: {} },
+  { method: 'get', path: '/api/buddy/bookings', allowed: ['member'] },
+  { method: 'post', path: `/api/buddy/bookings/${ID}/cancel`, allowed: ['member'] },
+  { method: 'get', path: '/api/blocks', allowed: ['member'] },
+  { method: 'post', path: '/api/blocks', allowed: ['member'], body: {} },
+  { method: 'delete', path: `/api/blocks/${ID}`, allowed: ['member'] },
+  { method: 'post', path: '/api/reports', allowed: ['member'], body: {} },
+  { method: 'get', path: '/api/admin/reports', allowed: ['owner', 'admin'] },
+  { method: 'get', path: '/api/admin/reports/open-count', allowed: ['owner', 'admin'] },
+  {
+    method: 'post',
+    path: `/api/admin/reports/${ID}/dismiss`,
+    allowed: ['owner', 'admin'],
+    body: {},
+  },
+  {
+    method: 'post',
+    path: `/api/admin/reports/${ID}/action`,
+    allowed: ['owner', 'admin'],
+    body: {},
+  },
+  { method: 'post', path: `/api/admin/buddy/${ID}/restrict`, allowed: ['owner', 'admin'] },
+  { method: 'post', path: `/api/admin/buddy/${ID}/unrestrict`, allowed: ['owner', 'admin'] },
   {
     method: 'patch',
     path: `/api/users/${ID}/member-details`,
@@ -191,6 +215,45 @@ describe('B-08 no phone or personal data in any Sprint 3 buddy response', () => 
     rec('GET /buddy/matches', await aarav.get('/api/buddy/matches'));
     rec('GET /buddy/matches (partner)', await kabir.get('/api/buddy/matches'));
     rec('GET /api/notifications (inviter)', await aarav.get('/api/notifications'));
+    // Sprint 4: bookings, blocks, reports and the admin queue.
+    const matchId = (accepted.body as { match: { id: string } }).match.id;
+    rec(
+      'GET booking-suggestion',
+      await aarav.get(`/api/buddy/matches/${matchId}/booking-suggestion`),
+    );
+    const booked = await send(aarav, 'post', `/api/buddy/matches/${matchId}/book`, {});
+    rec('POST /buddy/matches/:id/book', booked);
+    rec('GET /buddy/bookings', await kabir.get('/api/buddy/bookings'));
+    rec('GET /buddy/matches (nextBooking)', await kabir.get('/api/buddy/matches'));
+    rec('GET /api/notifications (booking)', await kabir.get('/api/notifications'));
+    const cancelled = await send(
+      kabir,
+      'post',
+      `/api/buddy/bookings/${(booked.body as { booking: { id: string } }).booking.id}/cancel`,
+    );
+    rec('POST /buddy/bookings/:id/cancel', cancelled);
+    rec('GET /buddy/bookings?scope=past', await aarav.get('/api/buddy/bookings?scope=past'));
+    const rohan = await memberAgent(app, 'Rohan');
+    rec(
+      'POST /reports',
+      await send(rohan, 'post', '/api/reports', {
+        targetType: 'member',
+        targetId: kabirId,
+        reason: 'spam',
+        context: 'top_match',
+      }),
+    );
+    rec('POST /blocks', await send(aarav, 'post', '/api/blocks', { userId: kabirId }));
+    rec('GET /blocks', await aarav.get('/api/blocks'));
+    // clearBuddy removed the staff users; sign in fresh ones.
+    await createUser('admin');
+    await createUser('owner');
+    const admin = await loginAs(app, 'admin');
+    const owner = await loginAs(app, 'owner');
+    const adminReports = await admin.get('/api/admin/reports');
+    rec('GET /admin/reports', adminReports);
+    rec('GET /admin/reports/open-count', await owner.get('/api/admin/reports/open-count'));
+    expect((adminReports.body as { reports: unknown[] }).reports.length).toBeGreaterThan(0);
     for (const [label, body, allow] of bodies) {
       assertNoPersonalData(body, { path: label, allowKeys: allow });
     }
