@@ -1,14 +1,27 @@
 import { Router, type RequestHandler } from 'express';
-import { feedMeSchema, feedPageSchema, feedQuerySchema, postResponseSchema } from '../contract';
+import mongoose from 'mongoose';
+import {
+  POST_CAPTION_MAX,
+  createPostSchema,
+  feedMeSchema,
+  feedPageSchema,
+  feedQuerySchema,
+  postResponseSchema,
+} from '../contract';
 import type { AppContext } from '../context';
+import { validateCaption } from '../domain/feed/caption';
+import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { Media } from '../models/media';
+import { Post } from '../models/post';
+import { createPost } from '../services/feed/create-post';
 import { loadChannels, postDtos } from '../services/feed/dto';
 import { feedEligibilityFor, requireFeedEligible } from '../services/feed/eligible';
 import { loadFeedPage, loadVisiblePost } from '../services/feed/posts';
 
 /** Community routers. Every route is member-only; all but /feed/me also need feed eligibility. */
-export function feedRouters(ctx: AppContext, _writes: RequestHandler) {
+export function feedRouters(ctx: AppContext, writes: RequestHandler) {
   const base = ctx.env.mediaPublicBase;
   const guard = [requireAuth(ctx.env), requireRole('member')] as const;
   const eligible = requireFeedEligible(ctx);
@@ -34,6 +47,60 @@ export function feedRouters(ctx: AppContext, _writes: RequestHandler) {
 
   const posts = Router();
   posts.use(...guard, eligible);
+  posts.post('/', writes, async (req, res) => {
+    // Caption problems get their own codes before the generic schema check.
+    const raw = typeof req.body?.caption === 'string' ? req.body.caption : '';
+    const caption = validateCaption(raw, POST_CAPTION_MAX);
+    if (!caption.ok) {
+      throw new HttpError(
+        400,
+        caption.code === 'caption_too_long'
+          ? 'Caption is too long'
+          : 'Captions cannot contain contact details',
+        caption.code,
+      );
+    }
+    const input = createPostSchema.parse({ ...req.body, caption: caption.text });
+    const me = req.user!;
+    const { post: row, created } = await createPost(
+      { id: me.id, role: 'member' },
+      input,
+      ctx.clock(),
+    );
+    const [post] = await postDtos([row.toObject()], me.id, base);
+    res.status(created ? 201 : 200).json(postResponseSchema.parse({ post }));
+  });
+
+  posts.delete('/:id', writes, async (req, res) => {
+    const id = String(req.params.id);
+    const me = req.user!.id;
+    const own = /^[0-9a-f]{24}$/i.test(id) ? await Post.findOne({ _id: id, authorId: me }) : null;
+    if (!own) throw new HttpError(404, 'Post not found', 'post_not_found');
+    if (own.status === 'removed') {
+      res.status(204).end();
+      return;
+    }
+    const now = ctx.clock();
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        await Post.updateOne(
+          { _id: id },
+          { status: 'removed', removedAt: now, updatedAt: now },
+          { session },
+        );
+        await Media.updateMany({ 'attachedTo.id': id }, { status: 'deleted' }, { session });
+        await audit(
+          { actorId: me, action: 'post.remove_own', entity: 'post', entityId: id },
+          { session },
+        );
+      });
+    } finally {
+      await session.endSession();
+    }
+    res.status(204).end();
+  });
+
   posts.get('/:id', async (req, res) => {
     const row = await loadVisiblePost(req.user!.id, String(req.params.id));
     const [post] = row ? await postDtos([row], req.user!.id, base) : [];
