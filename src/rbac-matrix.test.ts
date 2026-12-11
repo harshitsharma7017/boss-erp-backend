@@ -10,6 +10,15 @@ import { BuddyProfile } from './models/buddy-profile';
 import { User } from './models/user';
 import { clearBuddy, memberAgent, seedProfile, syncBuddyIndexes } from './test/buddy-helpers';
 import { createTrainer, seedRosterBasics, send } from './test/roster-helpers';
+import {
+  createPost,
+  createStory,
+  eligibleMember,
+  feedApp,
+  makeJpeg,
+  seedChannels,
+  uploadImage,
+} from './test/feed-helpers';
 
 type Agent = ReturnType<typeof request.agent>;
 const ROLES: TestRole[] = ['owner', 'admin', 'trainer', 'member'];
@@ -100,6 +109,21 @@ const ENDPOINTS: Endpoint[] = [
     path: `/api/users/${ID}/women-only-verification`,
     allowed: ['owner', 'admin'],
   },
+  // Sprint 5: Community feed (members only; owner, admin and trainer get 403 in this sprint).
+  { method: 'post', path: '/api/media/upload', allowed: ['member'] },
+  { method: 'get', path: '/api/feed/me', allowed: ['member'] },
+  { method: 'get', path: '/api/feed', allowed: ['member'] },
+  { method: 'get', path: `/api/posts/${ID}`, allowed: ['member'] },
+  { method: 'post', path: '/api/posts', allowed: ['member'], body: {} },
+  { method: 'delete', path: `/api/posts/${ID}`, allowed: ['member'] },
+  { method: 'post', path: `/api/posts/${ID}/like`, allowed: ['member'] },
+  { method: 'delete', path: `/api/posts/${ID}/like`, allowed: ['member'] },
+  { method: 'post', path: `/api/posts/${ID}/save`, allowed: ['member'] },
+  { method: 'delete', path: `/api/posts/${ID}/save`, allowed: ['member'] },
+  { method: 'get', path: '/api/saved', allowed: ['member'] },
+  { method: 'get', path: '/api/stories', allowed: ['member'] },
+  { method: 'post', path: '/api/stories', allowed: ['member'], body: {} },
+  { method: 'delete', path: `/api/stories/${ID}`, allowed: ['member'] },
 ];
 
 let app: Express;
@@ -260,5 +284,59 @@ describe('B-08 no phone or personal data in any Sprint 3 buddy response', () => 
     expect(bodies.some(([l]) => l === 'POST /buddy/invites/:id/accept')).toBe(true);
     expect((accepted.body as { match?: unknown }).match).toBeTruthy();
     await BuddyProfile.deleteMany({});
+  });
+});
+
+describe('no phone or personal data in any Sprint 5 feed or media response', () => {
+  it('sweeps every feed GET and write response with populated data', async () => {
+    await clearBuddy();
+    await seedChannels();
+    const fa = await feedApp();
+    try {
+      const { agent: aarav } = await eligibleMember(fa.app, 'Aarav');
+      const { agent: kabir } = await eligibleMember(fa.app, 'Kabir');
+      await createUser('owner');
+      const ownerAgent = await loginAs(fa.app, 'owner');
+      const extraKeys = [
+        'exif',
+        'gps',
+        'latitude',
+        'longitude',
+        'originalName',
+        'filename',
+        'key',
+        'path',
+      ];
+      const bodies: [string, unknown][] = [];
+      const rec = (label: string, res: { body: unknown }) => bodies.push([label, res.body]);
+
+      const photo = await makeJpeg({ w: 1200, h: 1500, exifGps: true });
+      const up = await uploadImage(aarav, photo, 'post', { filename: 'IMG_home_28.61N.jpg' });
+      rec('POST /media/upload', up);
+      const post = await createPost(kabir, { caption: 'Leg day #gym' });
+      rec('POST /posts (kabir)', post);
+      const mine = await createPost(aarav, { mediaId: up.body.media.id, caption: 'Mine #fitness' });
+      rec('POST /posts', mine);
+      const id = post.body.post.id as string;
+      rec('POST /posts/:id/like', await send(aarav, 'post', `/api/posts/${id}/like`));
+      rec('POST /posts/:id/save', await send(aarav, 'post', `/api/posts/${id}/save`));
+      rec('GET /feed', await aarav.get('/api/feed'));
+      rec('GET /feed/me', await aarav.get('/api/feed/me'));
+      rec('GET /posts/:id', await aarav.get(`/api/posts/${id}`));
+      rec('GET /saved', await aarav.get('/api/saved'));
+      const story = await createStory(kabir, { caption: 'Hi' });
+      rec('POST /stories', story);
+      rec('GET /stories', await aarav.get('/api/stories'));
+      rec('DELETE /posts/:id/like', await send(aarav, 'delete', `/api/posts/${id}/like`));
+      rec('DELETE /posts/:id/save', await send(aarav, 'delete', `/api/posts/${id}/save`));
+      rec('403 for owner', await ownerAgent.get('/api/feed'));
+      expect(bodies.filter(([l]) => l.startsWith('GET')).length).toBe(5);
+      expect((post.body as { post: unknown }).post).toBeTruthy();
+      for (const [label, body] of bodies) assertNoPersonalData(body, { path: label, extraKeys });
+      // The stored file itself carries no GPS or camera tags.
+      expect(JSON.stringify(bodies)).not.toContain('IMG_home');
+    } finally {
+      await fa.cleanup();
+    }
   });
 });
