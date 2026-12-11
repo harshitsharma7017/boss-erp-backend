@@ -9,5 +9,6 @@ export const NOTIFICATION_EVENT_TYPES = [
   'booking_cancelled',
   'booking_reminder',
   'comment_on_post',
+  'content_moderated',
 ] as const;
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];

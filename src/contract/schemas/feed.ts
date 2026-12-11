@@ -8,6 +8,10 @@ export const IMAGE_UPLOAD_MAX_BYTES = 8 * 1024 * 1024;
 export const POST_CAPTION_MAX = 500;
 export const STORY_CAPTION_MAX = 140;
 export const FEED_PAGE_SIZE = 10;
+export const COMMENT_MAX = 500;
+export const COMMENT_PAGE_SIZE = 20;
+export const CONTENT_STATUSES = ['published', 'removed', 'hidden', 'deleted'] as const;
+export type ContentStatus = (typeof CONTENT_STATUSES)[number];
 export const MEDIA_KINDS = ['post', 'story'] as const;
 export const FEED_INELIGIBLE_REASONS = [
   'not_member',
@@ -120,11 +124,13 @@ export const storySchema = z.object({
   expiresAt: z.string(),
   isChallenge: z.boolean(),
   mine: z.boolean(),
+  seen: z.boolean(),
 });
 export type Story = z.infer<typeof storySchema>;
 export const storyGroupSchema = z.object({
   author: publicUserSchema,
   isChallenge: z.boolean(),
+  allSeen: z.boolean(),
   stories: z.array(storySchema),
 });
 export type StoryGroup = z.infer<typeof storyGroupSchema>;
@@ -138,3 +144,76 @@ export const createStorySchema = z.object({
 });
 export type CreateStory = z.infer<typeof createStorySchema>;
 export const storyResponseSchema = z.object({ story: storySchema });
+
+export const storiesSeenSchema = z.object({ storyIds: z.array(z.string()).min(1).max(50) });
+export type StoriesSeen = z.infer<typeof storiesSeenSchema>;
+
+export const commentSchema = z.object({
+  id: z.string(),
+  postId: z.string(),
+  parentId: z.string().nullable(),
+  /** Only id, firstName and role: never phone, email or last name. */
+  author: publicUserSchema,
+  body: z.string(),
+  createdAt: z.string(),
+  mine: z.boolean(),
+  canDelete: z.boolean(),
+  replyCount: z.number().int(),
+});
+export type Comment = z.infer<typeof commentSchema>;
+export const commentsPageSchema = z.object({
+  comments: z.array(commentSchema),
+  nextCursor: z.string().nullable(),
+});
+export type CommentsPage = z.infer<typeof commentsPageSchema>;
+export const createCommentSchema = z.object({
+  clientId: z.uuid(),
+  body: z.string().trim().min(1).max(COMMENT_MAX),
+  parentId: z.string().optional(),
+});
+export type CreateComment = z.infer<typeof createCommentSchema>;
+export const createCommentResponseSchema = z.object({
+  comment: commentSchema,
+  commentCount: z.number().int(),
+});
+export type CreateCommentResponse = z.infer<typeof createCommentResponseSchema>;
+
+const contentStatusSchema = z.enum(CONTENT_STATUSES);
+
+export const adminPostSchema = postSchema.extend({
+  status: contentStatusSchema,
+  hiddenAt: z.string().nullable(),
+  deletedAt: z.string().nullable(),
+  removedAt: z.string().nullable(),
+  moderatedBy: publicUserSchema.nullable(),
+  openReports: z.number().int(),
+});
+export type AdminPost = z.infer<typeof adminPostSchema>;
+export const adminPostsPageSchema = z.object({
+  posts: z.array(adminPostSchema),
+  nextCursor: z.string().nullable(),
+});
+export type AdminPostsPage = z.infer<typeof adminPostsPageSchema>;
+export const adminPostsQuerySchema = z.object({
+  status: z.enum([...CONTENT_STATUSES, 'all']).optional(),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+export type AdminPostsQuery = z.infer<typeof adminPostsQuerySchema>;
+export const adminCommentSchema = commentSchema.extend({
+  status: contentStatusSchema,
+  openReports: z.number().int(),
+});
+export type AdminComment = z.infer<typeof adminCommentSchema>;
+export const adminStorySchema = storySchema.extend({
+  author: publicUserSchema,
+  status: contentStatusSchema,
+  pinned: z.boolean(),
+  openReports: z.number().int(),
+});
+export type AdminStory = z.infer<typeof adminStorySchema>;
+
+export const createStaffPostSchema = createPostSchema;
+export type CreateStaffPost = CreatePost;
+export const createChallengeStorySchema = createStorySchema;
+export type CreateChallengeStory = CreateStory;

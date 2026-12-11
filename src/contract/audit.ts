@@ -31,5 +31,17 @@ export const AUDIT_ACTIONS = [
   'buddy.unrestrict',
   'post.remove_own',
   'story.remove_own',
+  'comment.remove_own',
+  'comment.remove_on_own_post',
+  'post.unhide',
+  'story.hide',
+  'story.delete',
+  'comment.hide',
+  'comment.unhide',
+  'comment.delete',
+  'feed.restrict',
+  'feed.unrestrict',
+  'post.create_staff',
+  'story.create_challenge',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

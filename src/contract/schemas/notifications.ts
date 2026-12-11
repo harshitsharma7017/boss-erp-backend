@@ -39,6 +39,21 @@ export const bookingPayloadSchema = z.object({
 export const bookingReminderPayloadSchema = bookingPayloadSchema.extend({
   kind: z.enum(['2h', '15m']),
 });
+export const commentOnPostPayloadSchema = z.object({
+  postId: z.string(),
+  commentId: z.string(),
+  memberId: z.string(),
+  firstName: z.string(),
+  kind: z.enum(['comment', 'reply']),
+});
+export type CommentOnPostPayload = z.infer<typeof commentOnPostPayloadSchema>;
+export const contentModeratedPayloadSchema = z.object({
+  targetType: z.enum(['post', 'story', 'comment']),
+  targetId: z.string(),
+  postId: z.string().nullable(),
+  action: z.enum(['hidden', 'deleted']),
+});
+export type ContentModeratedPayload = z.infer<typeof contentModeratedPayloadSchema>;
 export type BookingPayload = z.infer<typeof bookingPayloadSchema>;
 export type BookingReminderPayload = z.infer<typeof bookingReminderPayloadSchema>;
 export type BuddyInvitePayload = z.infer<typeof buddyInvitePayloadSchema>;
@@ -61,11 +76,11 @@ export const notificationSchema = z.union([
     payload: bookingPayloadSchema,
   }),
   z.object({ ...base, type: z.literal('booking_reminder'), payload: bookingReminderPayloadSchema }),
-  // comment_on_post is not produced yet; its payload is opaque until its sprint.
+  z.object({ ...base, type: z.literal('comment_on_post'), payload: commentOnPostPayloadSchema }),
   z.object({
     ...base,
-    type: z.literal('comment_on_post'),
-    payload: z.record(z.string(), z.unknown()),
+    type: z.literal('content_moderated'),
+    payload: contentModeratedPayloadSchema,
   }),
 ]);
 export type NotificationDto = z.infer<typeof notificationSchema>;

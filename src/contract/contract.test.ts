@@ -34,6 +34,19 @@ import {
   IMAGE_UPLOAD_ACCEPT,
   IMAGE_UPLOAD_MAX_BYTES,
   IMAGE_REJECT_REASONS,
+  COMMENT_MAX,
+  CONTENT_REPORT_REASONS,
+  REPORT_ACTIONS,
+  REPORT_CONTEXTS,
+  adminPostSchema,
+  commentSchema,
+  commentOnPostPayloadSchema,
+  contentModeratedPayloadSchema,
+  createCommentSchema,
+  reviewReportSchema,
+  storiesSeenSchema,
+  storyGroupSchema,
+  storySchema,
 } from './index';
 
 const minutes = (t: string) => {
@@ -267,7 +280,7 @@ describe('sprint 4 contract', () => {
     const base = { targetType: 'member', targetId: 'x', reason: 'spam', context: 'match' };
     expect(createReportSchema.parse(base).alsoBlock).toBe(true);
     expect(createReportSchema.safeParse({ ...base, note: 'x'.repeat(281) }).success).toBe(false);
-    expect(createReportSchema.safeParse({ ...base, targetType: 'post' }).success).toBe(false);
+    expect(createReportSchema.safeParse({ ...base, targetType: 'video' }).success).toBe(false);
     expect(createReportSchema.safeParse({ ...base, reason: 'rude' }).success).toBe(false);
   });
 
@@ -338,5 +351,92 @@ describe('feed contract', () => {
   it('records own-removal audit actions', () => {
     expect(AUDIT_ACTIONS).toContain('post.remove_own');
     expect(AUDIT_ACTIONS).toContain('story.remove_own');
+  });
+});
+
+describe('sprint 6 contract', () => {
+  const clientId = '3f2b8c1e-7d64-4a8e-9a55-0c1d2e3f4a5b';
+
+  it('validates comment input: trimmed, 1..500, uuid clientId', () => {
+    expect(createCommentSchema.parse({ clientId, body: '  hi  ' }).body).toBe('hi');
+    expect(createCommentSchema.safeParse({ clientId, body: '   ' }).success).toBe(false);
+    expect(
+      createCommentSchema.safeParse({ clientId, body: 'x'.repeat(COMMENT_MAX + 1) }).success,
+    ).toBe(false);
+    expect(createCommentSchema.safeParse({ clientId: 'nope', body: 'hi' }).success).toBe(false);
+  });
+
+  it('comment and admin post authors carry only the public user shape', () => {
+    expect(Object.keys(commentSchema.shape.author.shape).sort()).toEqual([
+      'firstName',
+      'id',
+      'role',
+    ]);
+    expect(Object.keys(adminPostSchema.shape.moderatedBy.unwrap().shape).sort()).toEqual([
+      'firstName',
+      'id',
+      'role',
+    ]);
+  });
+
+  it('story seen state and batch bounds', () => {
+    expect(storySchema.shape.seen).toBeDefined();
+    expect(storyGroupSchema.shape.allSeen).toBeDefined();
+    expect(storiesSeenSchema.safeParse({ storyIds: [] }).success).toBe(false);
+    expect(storiesSeenSchema.safeParse({ storyIds: Array(51).fill('a') }).success).toBe(false);
+    expect(storiesSeenSchema.safeParse({ storyIds: Array(50).fill('a') }).success).toBe(true);
+  });
+
+  it('reports cover content, with feed context and no fake_profile for content', () => {
+    const base = { targetId: 'x', reason: 'spam', context: 'feed' } as const;
+    for (const targetType of ['member', 'post', 'story', 'comment']) {
+      expect(createReportSchema.safeParse({ ...base, targetType }).success).toBe(true);
+    }
+    expect(REPORT_CONTEXTS).toContain('feed');
+    expect(CONTENT_REPORT_REASONS).not.toContain('fake_profile');
+    expect(CONTENT_REPORT_REASONS).toHaveLength(5);
+    expect(REPORT_ACTIONS).toContain('feed_restricted');
+    expect(reviewReportSchema.parse({ contentAction: 'hide', restrictFeed: true })).toEqual({
+      contentAction: 'hide',
+      restrictFeed: true,
+    });
+    expect(reviewReportSchema.safeParse({ contentAction: 'burn' }).success).toBe(false);
+  });
+
+  it('types the comment and moderation notification payloads', () => {
+    expect(NOTIFICATION_EVENT_TYPES).toContain('content_moderated');
+    const item = { id: 'n', readAt: null, createdAt: '2026-01-01T00:00:00.000Z' };
+    const comment = { postId: 'p', commentId: 'c', memberId: 'm', firstName: 'A', kind: 'reply' };
+    expect(commentOnPostPayloadSchema.safeParse(comment).success).toBe(true);
+    expect(
+      notificationSchema.safeParse({ ...item, type: 'comment_on_post', payload: comment }).success,
+    ).toBe(true);
+    expect(
+      notificationSchema.safeParse({ ...item, type: 'comment_on_post', payload: {} }).success,
+    ).toBe(false);
+    const mod = { targetType: 'comment', targetId: 'c', postId: 'p', action: 'hidden' };
+    expect(contentModeratedPayloadSchema.safeParse(mod).success).toBe(true);
+    expect(
+      notificationSchema.safeParse({ ...item, type: 'content_moderated', payload: mod }).success,
+    ).toBe(true);
+  });
+
+  it('adds moderation audit actions', () => {
+    for (const a of [
+      'comment.remove_own',
+      'comment.remove_on_own_post',
+      'post.unhide',
+      'story.hide',
+      'story.delete',
+      'comment.hide',
+      'comment.unhide',
+      'comment.delete',
+      'feed.restrict',
+      'feed.unrestrict',
+      'post.create_staff',
+      'story.create_challenge',
+    ]) {
+      expect(AUDIT_ACTIONS).toContain(a);
+    }
   });
 });

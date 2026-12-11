@@ -67,6 +67,8 @@ export function adminSafetyRouter(ctx: AppContext): Router {
         context: r.context ?? null,
         status: r.status,
         action: r.action ?? null,
+        actions: [],
+        targetContent: null,
         createdAt: r.createdAt.toISOString(),
         reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
         reviewedBy: reviewer ? pub(reviewer) : null,

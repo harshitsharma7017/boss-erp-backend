@@ -36,6 +36,7 @@ export async function loadStories(
         {
           author,
           isChallenge: g.isChallenge,
+          allSeen: false,
           stories: g.stories.map((s) => storyDto(s, meId, mediaBase)),
         },
       ];

@@ -124,6 +124,7 @@ export function storyDto(s: StoryRow, meId: string, mediaBase: string): Story {
     expiresAt: s.expiresAt.toISOString(),
     isChallenge: s.isChallenge,
     mine: String(s.authorId) === meId,
+    seen: false,
   };
 }
 

@@ -8,7 +8,7 @@ describe('domain constants', () => {
     expect(DEFAULT_SETTINGS.graceMinutes).toBe(0);
   });
 
-  it('lists the nine notification events', () => {
-    expect(NOTIFICATION_EVENT_TYPES).toHaveLength(9);
+  it('lists the ten notification events', () => {
+    expect(NOTIFICATION_EVENT_TYPES).toHaveLength(10);
   });
 });
