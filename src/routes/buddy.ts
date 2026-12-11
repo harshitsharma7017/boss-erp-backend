@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import mongoose, { isValidObjectId } from 'mongoose';
 import {
   buddyProfileInputSchema,
@@ -12,30 +13,31 @@ import { todayIst } from '../domain/roster-rules';
 import { containsContactInfo } from '../domain/safety/contact-filter';
 import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
+import { buddyInvitesRouter } from './buddy-invites';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { BuddyProfile } from '../models/buddy-profile';
 import { BuddySkip } from '../models/buddy-skip';
 import { User } from '../models/user';
 import { removeFromBuddy } from '../services/buddy/cascade';
 import { candidateDto, meDto, profileDto } from '../services/buddy/dto';
-import { loadMe, rankFor } from '../services/buddy/pool';
+import { loadSelf, requireOptedIn } from '../services/buddy/access';
+import { rankFor } from '../services/buddy/pool';
 
 export function buddyRouter(ctx: AppContext): Router {
   const router = Router();
   router.use(requireAuth(ctx.env), requireRole('member'));
-
-  const loadSelf = async (id: string) => {
-    const u = await User.findById(id, {
-      gender: 1,
-      dateOfBirth: 1,
-      role: 1,
-      status: 1,
-      womenOnlyVerifiedAt: 1,
-      buddyRestrictedAt: 1,
-    });
-    if (!u) throw HttpError.unauthorized();
-    return u;
-  };
+  router.use(
+    rateLimit({
+      windowMs: 60_000,
+      limit: 60,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      skip: (req) => req.method === 'GET',
+      keyGenerator: (req) => req.user!.id,
+      message: { error: { code: 'rate_limited', message: 'Too many requests, slow down' } },
+    }),
+  );
+  router.use(buddyInvitesRouter(ctx));
 
   router.get('/me', async (req, res) => {
     const u = await loadSelf(req.user!.id);
@@ -155,22 +157,8 @@ export function buddyRouter(ctx: AppContext): Router {
     res.status(204).end();
   });
 
-  /** Loads my pool entry, or throws the state the UI maps to a screen. */
-  async function requireOptedIn(id: string) {
-    const u = await loadSelf(id);
-    const elig = buddyEligibility(u, todayIst(ctx.clock()));
-    if (!elig.ok) {
-      throw new HttpError(403, 'Gym Buddy is not available for you', 'buddy_not_eligible', {
-        reason: elig.reason,
-      });
-    }
-    const me = await loadMe(id);
-    if (!me) throw new HttpError(409, 'Opt in to Gym Buddy first', 'not_opted_in');
-    return me;
-  }
-
   router.get('/top-match', async (req, res) => {
-    const me = await requireOptedIn(req.user!.id);
+    const me = await requireOptedIn(req.user!.id, ctx.clock());
     const ranked = await rankFor(me, ctx.clock());
     res.json(
       topMatchResponseSchema.parse({

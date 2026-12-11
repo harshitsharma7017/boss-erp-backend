@@ -1,4 +1,9 @@
-import type { RequestDecisionPayload, ShiftChangedPayload } from '../../contract';
+import type {
+  BuddyInvitePayload,
+  BuddyMatchPayload,
+  RequestDecisionPayload,
+  ShiftChangedPayload,
+} from '../../contract';
 
 export interface PushText {
   title: string;
@@ -45,6 +50,24 @@ export function renderPushText(type: string, payload: unknown): PushText {
         (p.note ? ` ${p.note}` : ''),
       url: '/trainer/requests',
       tag: `request-${p.requestId}`,
+    };
+  }
+  if (type === 'buddy_invite') {
+    const p = payload as BuddyInvitePayload;
+    return {
+      title: 'New training invite',
+      body: `${p.firstName} wants to train with you.`,
+      url: '/member/buddy/invites',
+      tag: `invite-${p.inviteId}`,
+    };
+  }
+  if (type === 'buddy_match') {
+    const p = payload as BuddyMatchPayload;
+    return {
+      title: "It's a match",
+      body: `You and ${p.firstName} can now book a session.`,
+      url: `/member/buddy/matches/${p.matchId}`,
+      tag: `match-${p.matchId}`,
     };
   }
   return { title: 'BOSS Fitness', body: 'You have a new notification.', url: '/', tag: type };
