@@ -15,6 +15,7 @@
     "start": "node --env-file-if-exists=.env dist/index.js",
     "worker": "tsx watch --env-file-if-exists=.env src/worker.ts",
     "start:worker": "node --env-file-if-exists=.env dist/worker.js",
+    "job:buddy-sweep": "tsx --env-file-if-exists=.env scripts/buddy-sweep.ts",
     "job:missed-sweep": "tsx --env-file-if-exists=.env scripts/missed-sweep.ts",
     "lint": "eslint .",
     "format": "prettier --write .",

@@ -6,7 +6,7 @@ import { Notification } from '../models/notification';
 import { Notifier } from '../services/notifier';
 import { closeTestDb, connectTestDb, testEnv } from '../test/helpers';
 import { createLogger } from '../lib/logger';
-import { ATTENDANCE_QUEUE, startWorkers } from './workers';
+import { ATTENDANCE_QUEUE, BUDDY_QUEUE, startWorkers } from './workers';
 import { BullJobQueue, createRedis } from './queue';
 
 // Runs only with a real Redis: REDIS_URL=redis://127.0.0.1:6379 npm test
@@ -54,6 +54,13 @@ describe.skipIf(!REDIS_URL)('BullMQ with a real Redis', () => {
     const schedulers = await q.getJobSchedulers();
     expect(schedulers.map((s) => s.key)).toContain('missed-sweep');
     expect(schedulers.find((s) => s.key === 'missed-sweep')!.every).toBe(300_000);
+    await q.close();
+  });
+
+  it('registers the buddy-sweep scheduler (every 60 s)', async () => {
+    const q = new Queue(BUDDY_QUEUE, { connection: createRedis(REDIS_URL!), prefix });
+    const schedulers = await q.getJobSchedulers();
+    expect(schedulers.find((s) => s.key === 'buddy-sweep')!.every).toBe(60_000);
     await q.close();
   });
 });
