@@ -1,16 +1,20 @@
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import type { Comment as CommentDto, CommentsPage, CreateComment } from '../../contract';
-import { canDeleteComment, resolveParent } from '../../domain/feed/comments';
+import { canDeleteComment, commentRecipients, resolveParent } from '../../domain/feed/comments';
 import {
   COMMENTS_PER_HOUR,
   COMMENTS_PER_MINUTE,
   COMMENT_PAGE_SIZE,
 } from '../../domain/feed/constants';
 import { decodeCursor, encodeCursor } from '../../domain/feed/cursor';
+import type { Notifier } from '../notifier';
 import { audit } from '../../lib/audit';
 import { HttpError } from '../../lib/http-error';
+import { Block } from '../../models/block';
 import { Comment } from '../../models/comment';
+import { Notification } from '../../models/notification';
 import { Post } from '../../models/post';
+import { User } from '../../models/user';
 import { loadAuthors } from './dto';
 import { loadVisiblePost } from './posts';
 import { hiddenAuthorsFor } from './visibility';
@@ -169,11 +173,24 @@ export async function recountComments(
   return commentCount;
 }
 
+/** Deletes the in-app comment notifications for these comments, or for every comment on a post. */
+export async function deleteCommentNotifications(
+  target: { commentIds: (Types.ObjectId | string)[] } | { postId: Types.ObjectId | string },
+  session: ClientSession,
+): Promise<void> {
+  const filter =
+    'postId' in target
+      ? { 'payload.postId': String(target.postId) }
+      : { 'payload.commentId': { $in: target.commentIds.map(String) } };
+  await Notification.deleteMany({ type: 'comment_on_post', ...filter }, { session });
+}
+
 export async function createComment(
   me: { id: string; role: 'member' },
   postId: string,
   input: CreateComment,
   now: Date,
+  notifier: Notifier,
 ): Promise<{ comment: CommentDto; commentCount: number; created: boolean }> {
   const post = await postOr404(me.id, postId);
   const postAuthorId = String(post.authorId);
@@ -230,7 +247,9 @@ export async function createComment(
   try {
     let doc: InstanceType<typeof Comment> | null = null;
     let commentCount = 0;
+    const notified: string[] = [];
     await session.withTransaction(async () => {
+      notified.length = 0;
       const [created] = await Comment.create(
         [
           {
@@ -247,7 +266,18 @@ export async function createComment(
       );
       doc = created!;
       commentCount = await recountComments(post._id, parent ? [parent._id] : [], session);
+      notified.push(
+        ...(await notifyComment(
+          me.id,
+          { authorId: post.authorId, authorRole: post.authorRole },
+          parent && { authorId: parent.authorId, authorRole: parent.authorRole },
+          { postId: post._id, commentId: doc._id },
+          notifier,
+          session,
+        )),
+      );
     });
+    await notifier.dispatch(notified);
     const [comment] = await commentDtos([doc!.toObject() as Row], me.id, postAuthorId);
     return { comment: comment!, commentCount, created: true };
   } catch (e) {
@@ -262,6 +292,57 @@ export async function createComment(
   } finally {
     await session.endSession();
   }
+}
+
+/** In-app notification (and push after commit) to the post author and, for a reply, the parent author. */
+async function notifyComment(
+  commenterId: string,
+  post: { authorId: Types.ObjectId; authorRole: string },
+  parent: { authorId: Types.ObjectId; authorRole: string } | null,
+  ids: { postId: Types.ObjectId; commentId: Types.ObjectId },
+  notifier: Notifier,
+  session: ClientSession,
+): Promise<string[]> {
+  const candidates = [post.authorId, ...(parent ? [parent.authorId] : [])];
+  const [users, blocks, commenter] = await Promise.all([
+    User.find({ _id: { $in: candidates } }, { status: 1, feedRestrictedAt: 1 }, { session }).lean(),
+    Block.find(
+      { $or: [{ blockerId: commenterId }, { blockedId: commenterId }] },
+      { blockerId: 1, blockedId: 1 },
+      { session },
+    ).lean(),
+    User.findById(commenterId, { firstName: 1 }, { session }).lean(),
+  ]);
+  const recipients = commentRecipients({
+    commenterId,
+    post: { authorId: String(post.authorId), authorRole: post.authorRole },
+    parent: parent && { authorId: String(parent.authorId), authorRole: parent.authorRole },
+    blockedPairs: blocks.map((b) => ({
+      blockerId: String(b.blockerId),
+      blockedId: String(b.blockedId),
+    })),
+    inactiveIds: users
+      .filter((u) => u.status === 'suspended' || u.feedRestrictedAt)
+      .map((u) => String(u._id)),
+  });
+  const out: string[] = [];
+  for (const kind of ['comment', 'reply'] as const) {
+    out.push(
+      ...(await notifier.notify(
+        recipients.filter((r) => r.kind === kind).map((r) => r.userId),
+        'comment_on_post',
+        {
+          postId: String(ids.postId),
+          commentId: String(ids.commentId),
+          memberId: commenterId,
+          firstName: commenter?.firstName ?? '',
+          kind,
+        },
+        { session },
+      )),
+    );
+  }
+  return out;
 }
 
 /** Removes my comment, or any comment on my post. Idempotent. Hidden or deleted content is left alone. */
@@ -294,7 +375,14 @@ export async function removeComment(
       );
       if (res.modifiedCount !== 1) return;
       const rootId = comment.parentId ?? comment._id;
+      const goneIds: Types.ObjectId[] = [comment._id];
       if (!comment.parentId) {
+        const replies = await Comment.find(
+          { parentId: comment._id, status: 'published' },
+          { _id: 1 },
+          { session },
+        ).lean();
+        goneIds.push(...replies.map((r) => r._id));
         await Comment.updateMany(
           { parentId: comment._id, status: 'published' },
           { $set: { ...gone, cascadedFrom: comment._id } },
@@ -302,6 +390,7 @@ export async function removeComment(
         );
       }
       await recountComments(post._id, [rootId], session);
+      await deleteCommentNotifications({ commentIds: goneIds }, session);
       await audit(
         {
           actorId: meId,

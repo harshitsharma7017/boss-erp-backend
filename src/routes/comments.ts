@@ -55,6 +55,7 @@ export function commentsRouter(ctx: AppContext, writes: RequestHandler): Router 
       postIdOf(req),
       input,
       ctx.clock(),
+      ctx.notifier,
     );
     const { created, ...body } = result;
     res.status(created ? 201 : 200).json(createCommentResponseSchema.parse(body));

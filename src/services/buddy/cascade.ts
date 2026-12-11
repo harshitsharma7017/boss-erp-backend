@@ -19,6 +19,12 @@ const BUDDY_NOTIFICATION_TYPES: NotificationEventType[] = [
   'booking_reminder',
 ];
 
+/** Also cleaned between a blocked pair: the commenter's id is `payload.memberId`. */
+const PAIR_NOTIFICATION_TYPES: NotificationEventType[] = [
+  ...BUDDY_NOTIFICATION_TYPES,
+  'comment_on_post',
+];
+
 /** Cancels the booked, not yet started sessions matching `filter`, and their pending reminders. */
 async function cancelFutureBookings(
   filter: Record<string, unknown>,
@@ -103,7 +109,8 @@ export async function removeFromBuddy(
 
 /**
  * Silent separation of two members (a block): cancels pending invites, ends the match, cancels
- * future sessions and deletes each one's notifications about the other. Nobody is notified.
+ * future sessions and deletes each one's notifications about the other (buddy and comment).
+ * Nobody is notified.
  */
 export async function severPair(
   a: string | Types.ObjectId,
@@ -138,7 +145,7 @@ export async function severPair(
     [y, x],
   ] as const) {
     await Notification.deleteMany(
-      { userId: owner, type: { $in: BUDDY_NOTIFICATION_TYPES }, 'payload.memberId': other },
+      { userId: owner, type: { $in: PAIR_NOTIFICATION_TYPES }, 'payload.memberId': other },
       { session },
     );
   }

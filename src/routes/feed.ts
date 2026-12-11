@@ -32,6 +32,7 @@ import { createPost } from '../services/feed/create-post';
 import { loadChannels, postDtos } from '../services/feed/dto';
 import { feedEligibilityFor, requireFeedEligible } from '../services/feed/eligible';
 import { loadFeedPage, loadVisiblePost } from '../services/feed/posts';
+import { deleteCommentNotifications } from '../services/feed/comments';
 import { commentsRouter } from './comments';
 
 /** Community routers. Every route is member-only; all but /feed/me also need feed eligibility. */
@@ -108,6 +109,7 @@ export function feedRouters(ctx: AppContext, writes: RequestHandler) {
           { session },
         );
         await Media.updateMany({ 'attachedTo.id': id }, { status: 'deleted' }, { session });
+        await deleteCommentNotifications({ postId: id }, session);
         await audit(
           { actorId: me, action: 'post.remove_own', entity: 'post', entityId: id },
           { session },
