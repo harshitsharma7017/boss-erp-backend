@@ -107,6 +107,36 @@ describe('buddy and feed fixtures', () => {
     }
   });
 
+  it('buddy seed follows the PRD enums; Aarav and Kabir are the live pair, Rohan blocked Ishaan', () => {
+    const by = (k: string) => f.buddyProfiles.find((x) => x.memberId.equals(byKey(k)._id))!;
+    for (const p of f.buddyProfiles) {
+      expect(['fat_loss', 'muscle_gain', 'strength', 'general_fitness']).toContain(p.goal);
+      expect(['weights', 'cardio', 'functional', 'yoga']).toContain(p.workoutType);
+      expect(p.consentVersion).toBe('buddy-v1');
+    }
+    for (const k of ['aarav', 'kabir']) {
+      expect(by(k)).toMatchObject({
+        usualSlot: '18:30',
+        goal: 'muscle_gain',
+        workoutType: 'weights',
+        level: 'intermediate',
+      });
+    }
+    expect(by('ishaan')).toMatchObject({
+      usualSlot: '07:00',
+      goal: 'strength',
+      level: 'intermediate',
+    });
+    expect(f.blocks[0]).toMatchObject({
+      blockerId: byKey('rohan')._id,
+      blockedId: byKey('ishaan')._id,
+    });
+    expect(f.users.filter((u) => u.womenOnlyVerifiedAt).map((u) => u.key)).toEqual([
+      'diya',
+      'meera',
+    ]);
+  });
+
   it('challenge story is pinned and expires 24 h after creation', () => {
     const challenge = f.stories.find((s) => s.isChallenge)!;
     expect(challenge.pinned).toBe(true);

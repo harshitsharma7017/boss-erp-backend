@@ -19,6 +19,12 @@ const userSchema = new Schema(
     gender: { type: String, enum: GENDERS },
     // Members only; captured at front-desk creation for the 18+ check.
     dateOfBirth: { type: Date },
+    // Gym Buddy: set by staff after checking in person; cleared when gender moves away from female.
+    womenOnlyVerifiedAt: { type: Date, default: null },
+    womenOnlyVerifiedBy: { type: Schema.Types.ObjectId, default: null },
+    // Set by moderation; the member cannot opt in again until cleared.
+    buddyRestrictedAt: { type: Date, default: null },
+    buddyRestrictedBy: { type: Schema.Types.ObjectId, default: null },
     status: { type: String, enum: USER_STATUSES, default: 'active', required: true },
   },
   {

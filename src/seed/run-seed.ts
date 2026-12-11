@@ -2,6 +2,11 @@ import mongoose from 'mongoose';
 import { hashPassword } from '../lib/password';
 import { CoverRule } from '../models/cover-rule';
 import { Attendance } from '../models/attendance';
+import { Block } from '../models/block';
+import { BuddyInvite } from '../models/buddy-invite';
+import { BuddyMatch } from '../models/buddy-match';
+import { BuddyProfile } from '../models/buddy-profile';
+import { BuddySkip } from '../models/buddy-skip';
 import { Notification } from '../models/notification';
 import { PushSubscription } from '../models/push-subscription';
 import { Request } from '../models/request';
@@ -23,7 +28,8 @@ export async function runSeed(
   const db = mongoose.connection.db!;
   await db.dropDatabase();
 
-  const { users, shiftTypes, coverRules, settings, rosterEntries, ...rest } = f;
+  const { users, shiftTypes, coverRules, settings, rosterEntries, buddyProfiles, blocks, ...rest } =
+    f;
   await Promise.all([
     User.syncIndexes(),
     ShiftType.syncIndexes(),
@@ -34,6 +40,11 @@ export async function runSeed(
     Attendance.syncIndexes(),
     Notification.syncIndexes(),
     PushSubscription.syncIndexes(),
+    BuddyProfile.syncIndexes(),
+    BuddySkip.syncIndexes(),
+    BuddyInvite.syncIndexes(),
+    BuddyMatch.syncIndexes(),
+    Block.syncIndexes(),
   ]);
   const passwordHash = await hashPassword(password); // one shared dev password for every user
   await User.insertMany(users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));
@@ -41,12 +52,13 @@ export async function runSeed(
   await Settings.insertMany(settings);
   await CoverRule.insertMany(coverRules);
   await RosterEntry.insertMany(rosterEntries);
+  await BuddyProfile.insertMany(buddyProfiles);
+  await Block.insertMany(blocks);
 
-  // Collections without Mongoose models yet are written with the native driver (TD-03 field names).
+  // Collections without Mongoose models yet (feed) are written with the native driver (TD-03 field names).
   for (const [name, docs] of Object.entries(rest)) {
     await db.collection(name).insertMany(docs as never[]);
   }
-  await db.collection('blocks').createIndex({ blockerId: 1, blockedId: 1 }, { unique: true });
   await db.collection('posts').createIndex({ status: 1, createdAt: -1 });
   await db.collection('posts').createIndex({ channelId: 1, createdAt: -1 });
   await db.collection('reports').createIndex({ status: 1, createdAt: 1 });

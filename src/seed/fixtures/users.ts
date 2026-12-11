@@ -11,6 +11,7 @@ export interface UserFixture {
   phone: string; // optional contact, clearly fake: +9190000000xx
   gender: 'male' | 'female' | 'other';
   dateOfBirth?: Date;
+  womenOnlyVerifiedAt?: Date;
   status: UserStatus;
 }
 
@@ -21,6 +22,7 @@ const u = (
   firstName: string,
   gender: UserFixture['gender'],
   dob?: string,
+  womenOnlyVerified = false,
 ): UserFixture => ({
   _id: oid(KIND.user, n),
   key,
@@ -30,6 +32,7 @@ const u = (
   phone: `+91900000${String(n).padStart(4, '0')}`,
   gender,
   ...(dob ? { dateOfBirth: new Date(dob) } : {}),
+  ...(womenOnlyVerified ? { womenOnlyVerifiedAt: new Date('2026-12-01T00:00:00Z') } : {}),
   status: 'active',
 });
 
@@ -44,9 +47,9 @@ export const USERS: UserFixture[] = [
   u(15, 'trainerE', 'trainer', 'Sana', 'female'),
   // Members
   u(21, 'aarav', 'member', 'Aarav', 'male', '1996-04-12'),
-  u(22, 'diya', 'member', 'Diya', 'female', '1999-09-30'),
+  u(22, 'diya', 'member', 'Diya', 'female', '1999-09-30', true),
   u(23, 'kabir', 'member', 'Kabir', 'male', '1993-01-22'),
-  u(24, 'meera', 'member', 'Meera', 'female', '1990-07-05'),
+  u(24, 'meera', 'member', 'Meera', 'female', '1990-07-05', true),
   u(25, 'rohan', 'member', 'Rohan', 'male', '2000-11-18'),
   u(26, 'ishaan', 'member', 'Ishaan', 'male', '1998-02-27'),
 ];
