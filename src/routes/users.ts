@@ -28,6 +28,7 @@ function toListItem(u: InstanceType<typeof User>, actor?: { id: string; role: Ro
     status: u.status,
     mustChangePassword: u.mustChangePassword,
     createdAt: u.createdAt.toISOString(),
+    memberDetails: null,
   });
 }
 

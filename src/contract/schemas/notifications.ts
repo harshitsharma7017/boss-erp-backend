@@ -19,6 +19,19 @@ export const requestDecisionPayloadSchema = z.object({
 });
 export type RequestDecisionPayload = z.infer<typeof requestDecisionPayloadSchema>;
 
+export const buddyInvitePayloadSchema = z.object({
+  inviteId: z.string(),
+  memberId: z.string(),
+  firstName: z.string(),
+});
+export const buddyMatchPayloadSchema = z.object({
+  matchId: z.string(),
+  memberId: z.string(),
+  firstName: z.string(),
+});
+export type BuddyInvitePayload = z.infer<typeof buddyInvitePayloadSchema>;
+export type BuddyMatchPayload = z.infer<typeof buddyMatchPayloadSchema>;
+
 const base = { id: z.string(), readAt: z.string().nullable(), createdAt: z.string() };
 
 export const notificationSchema = z.union([
@@ -28,10 +41,12 @@ export const notificationSchema = z.union([
     type: z.enum(['request_approved', 'request_declined']),
     payload: requestDecisionPayloadSchema,
   }),
+  z.object({ ...base, type: z.literal('buddy_invite'), payload: buddyInvitePayloadSchema }),
+  z.object({ ...base, type: z.literal('buddy_match'), payload: buddyMatchPayloadSchema }),
   // Other event types are not produced yet; their payload is opaque until their sprint.
   z.object({
     ...base,
-    type: z.enum(['buddy_invite', 'buddy_match', 'booking_reminder', 'comment_on_post']),
+    type: z.enum(['booking_reminder', 'comment_on_post']),
     payload: z.record(z.string(), z.unknown()),
   }),
 ]);

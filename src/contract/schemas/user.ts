@@ -18,6 +18,27 @@ export const sessionUserSchema = publicUserSchema.extend({
 });
 export type SelfUser = z.infer<typeof sessionUserSchema>;
 
+/** Staff-only extras for members the caller manages. Gender and DOB are never in buddy or feed shapes. */
+export const memberDetailsSchema = z.object({
+  gender: z.enum(['female', 'male', 'other']).nullable(),
+  /** YYYY-MM-DD */
+  dateOfBirth: z.string().nullable(),
+  womenOnlyVerified: z.boolean(),
+  buddyRestricted: z.boolean(),
+  buddyOptedIn: z.boolean(),
+});
+export type MemberDetails = z.infer<typeof memberDetailsSchema>;
+
+export const updateMemberDetailsSchema = z
+  .object({
+    gender: z.enum(['female', 'male', 'other']).optional(),
+    dateOfBirth: z.iso.date().optional(),
+  })
+  .refine((v) => v.gender !== undefined || v.dateOfBirth !== undefined, {
+    message: 'Send gender or dateOfBirth',
+  });
+export type UpdateMemberDetails = z.infer<typeof updateMemberDetailsSchema>;
+
 /** One row of the staff Users screen. Never carries phone or any hash. */
 export const userListItemSchema = z.object({
   id: z.string(),
@@ -29,5 +50,7 @@ export const userListItemSchema = z.object({
   status: z.enum(USER_STATUSES),
   mustChangePassword: z.boolean(),
   createdAt: z.string(),
+  /** Only for members the caller manages; else null. */
+  memberDetails: memberDetailsSchema.nullable(),
 });
 export type UserListItem = z.infer<typeof userListItemSchema>;

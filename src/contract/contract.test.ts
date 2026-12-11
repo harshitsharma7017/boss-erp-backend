@@ -21,6 +21,10 @@ import {
   weekStartSchema,
   phoneSchema,
   publicUserSchema,
+  BUDDY_SLOT_TIMES,
+  buddyCandidateSchema,
+  buddyProfileInputSchema,
+  updateMemberDetailsSchema,
 } from './index';
 
 const minutes = (t: string) => {
@@ -191,5 +195,51 @@ describe('sprint 2 schemas', () => {
   it('has the cancel audit action and the moved event types', () => {
     expect(AUDIT_ACTIONS).toContain('request.cancel');
     expect(NOTIFICATION_EVENT_TYPES).toContain('shift_changed');
+  });
+});
+
+describe('buddy contract', () => {
+  const input = {
+    goal: 'muscle_gain',
+    usualSlot: '18:30',
+    workoutType: 'weights',
+    level: 'intermediate',
+    consent: true,
+  };
+
+  it('slot grid runs 05:00 to 22:00 in 30-minute steps', () => {
+    expect(BUDDY_SLOT_TIMES).toHaveLength(35);
+    expect(BUDDY_SLOT_TIMES[0]).toBe('05:00');
+    expect(BUDDY_SLOT_TIMES.at(-1)).toBe('22:00');
+  });
+
+  it('profile input needs consent, a grid slot and a bio of at most 140', () => {
+    const ok = buddyProfileInputSchema.parse(input);
+    expect(ok).toMatchObject({ bio: '', womenOnly: false });
+    expect(buddyProfileInputSchema.safeParse({ ...input, consent: false }).success).toBe(false);
+    expect(buddyProfileInputSchema.safeParse({ ...input, usualSlot: '18:15' }).success).toBe(false);
+    expect(buddyProfileInputSchema.safeParse({ ...input, bio: 'x'.repeat(141) }).success).toBe(
+      false,
+    );
+    expect(buddyProfileInputSchema.safeParse({ ...input, goal: 'endurance' }).success).toBe(false);
+  });
+
+  it('a candidate carries only first name, slot, goal, score and reasons (FR-B6)', () => {
+    const parsed = buddyCandidateSchema.parse({
+      member: { id: 'a', firstName: 'Kabir', role: 'member', phone: '+919000000001' },
+      usualSlot: '18:30',
+      goal: 'muscle_gain',
+      score: 90,
+      reasons: [],
+      email: 'k@x.y',
+    });
+    expect(Object.keys(parsed).sort()).toEqual(['goal', 'member', 'reasons', 'score', 'usualSlot']);
+    expect(Object.keys(parsed.member).sort()).toEqual(['firstName', 'id', 'role']);
+  });
+
+  it('member details update needs a field', () => {
+    expect(updateMemberDetailsSchema.safeParse({}).success).toBe(false);
+    expect(updateMemberDetailsSchema.safeParse({ dateOfBirth: '2000-01-31' }).success).toBe(true);
+    expect(updateMemberDetailsSchema.safeParse({ dateOfBirth: '31/01/2000' }).success).toBe(false);
   });
 });

@@ -17,5 +17,10 @@ export const AUDIT_ACTIONS = [
   'user.update_phone',
   'user.suspend',
   'user.activate',
+  'buddy.opt_in',
+  'buddy.opt_out',
+  'user.update_member_details',
+  'user.verify_women_only',
+  'user.unverify_women_only',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -52,6 +52,7 @@ describe('GET /users', () => {
           'email',
           'firstName',
           'id',
+          'memberDetails',
           'mustChangePassword',
           'phone',
           'role',
