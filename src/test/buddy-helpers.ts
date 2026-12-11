@@ -1,7 +1,13 @@
 import type { Express } from 'express';
 import type request from 'supertest';
 import type { BuddyProfileInput } from '../contract';
+import { AuditLog } from '../models/audit-log';
+import { Block } from '../models/block';
+import { BuddyInvite } from '../models/buddy-invite';
+import { BuddyMatch } from '../models/buddy-match';
 import { BuddyProfile } from '../models/buddy-profile';
+import { BuddySkip } from '../models/buddy-skip';
+import { Notification } from '../models/notification';
 import { User } from '../models/user';
 import { createUser, loginAs } from './auth-helpers';
 import { send } from './roster-helpers';
@@ -77,4 +83,39 @@ export async function seedProfile(
     consentVersion: 'buddy-v1',
   });
   return user;
+}
+
+/** A mutable clock for createApp({ clock }). */
+export function testClock(start = new Date()) {
+  let now = start;
+  const clock = () => now;
+  return Object.assign(clock, {
+    set: (d: Date) => (now = d),
+    advance: (ms: number) => (now = new Date(now.getTime() + ms)),
+  });
+}
+
+/** Creates the buddy indexes (call once in beforeAll). */
+export async function syncBuddyIndexes() {
+  await Promise.all([
+    BuddyProfile.syncIndexes(),
+    BuddySkip.syncIndexes(),
+    BuddyInvite.syncIndexes(),
+    BuddyMatch.syncIndexes(),
+    Block.syncIndexes(),
+  ]);
+}
+
+/** Empties users and every buddy collection (call in beforeEach). */
+export async function clearBuddy() {
+  await Promise.all([
+    User.deleteMany({}),
+    BuddyProfile.deleteMany({}),
+    BuddySkip.deleteMany({}),
+    BuddyInvite.deleteMany({}),
+    BuddyMatch.deleteMany({}),
+    Block.deleteMany({}),
+    AuditLog.deleteMany({}),
+    Notification.deleteMany({}),
+  ]);
 }

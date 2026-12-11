@@ -1,17 +1,24 @@
 import { Router } from 'express';
-import mongoose from 'mongoose';
-import { buddyProfileInputSchema, BUDDY_CONSENT_VERSION } from '../contract';
+import mongoose, { isValidObjectId } from 'mongoose';
+import {
+  buddyProfileInputSchema,
+  skipRequestSchema,
+  BUDDY_CONSENT_VERSION,
+  topMatchResponseSchema,
+} from '../contract';
 import type { AppContext } from '../context';
-import { buddyEligibility, womenOnlyAvailability } from '../domain/buddy';
+import { buddyEligibility, SKIP_DAYS, DAY_MS, womenOnlyAvailability } from '../domain/buddy';
 import { todayIst } from '../domain/roster-rules';
 import { containsContactInfo } from '../domain/safety/contact-filter';
 import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { BuddyProfile } from '../models/buddy-profile';
+import { BuddySkip } from '../models/buddy-skip';
 import { User } from '../models/user';
 import { removeFromBuddy } from '../services/buddy/cascade';
-import { meDto, profileDto } from '../services/buddy/dto';
+import { candidateDto, meDto, profileDto } from '../services/buddy/dto';
+import { loadMe, rankFor } from '../services/buddy/pool';
 
 export function buddyRouter(ctx: AppContext): Router {
   const router = Router();
@@ -145,6 +152,53 @@ export function buddyRouter(ctx: AppContext): Router {
     } finally {
       await session.endSession();
     }
+    res.status(204).end();
+  });
+
+  /** Loads my pool entry, or throws the state the UI maps to a screen. */
+  async function requireOptedIn(id: string) {
+    const u = await loadSelf(id);
+    const elig = buddyEligibility(u, todayIst(ctx.clock()));
+    if (!elig.ok) {
+      throw new HttpError(403, 'Gym Buddy is not available for you', 'buddy_not_eligible', {
+        reason: elig.reason,
+      });
+    }
+    const me = await loadMe(id);
+    if (!me) throw new HttpError(409, 'Opt in to Gym Buddy first', 'not_opted_in');
+    return me;
+  }
+
+  router.get('/top-match', async (req, res) => {
+    const me = await requireOptedIn(req.user!.id);
+    const ranked = await rankFor(me, ctx.clock());
+    res.json(
+      topMatchResponseSchema.parse({
+        candidate: ranked[0] ? candidateDto(ranked[0]) : null,
+        remaining: Math.max(ranked.length - 1, 0),
+      }),
+    );
+  });
+
+  router.post('/skip', async (req, res) => {
+    const { memberId } = skipRequestSchema.parse(req.body);
+    if (memberId === req.user!.id)
+      throw new HttpError(400, 'You cannot skip yourself', 'skip_self');
+    if (
+      !isValidObjectId(memberId) ||
+      !(await User.exists({ _id: memberId, role: 'member', status: 'active' }))
+    ) {
+      throw new HttpError(404, 'Member not found', 'member_not_found');
+    }
+    const now = ctx.clock();
+    await BuddySkip.updateOne(
+      { skipperId: req.user!.id, skippedId: memberId },
+      {
+        $set: { source: 'skip', until: new Date(now.getTime() + SKIP_DAYS * DAY_MS) },
+        $setOnInsert: { createdAt: now },
+      },
+      { upsert: true },
+    );
     res.status(204).end();
   });
 
