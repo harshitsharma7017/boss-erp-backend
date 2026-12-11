@@ -25,6 +25,7 @@ import { requestsRouter } from './routes/requests';
 import { rosterRouter } from './routes/roster';
 import { settingsRouter } from './routes/settings';
 import { shiftTypesRouter } from './routes/shift-types';
+import { reportsRouter } from './routes/reports';
 import { usersRouter } from './routes/users';
 
 export interface AppDeps {
@@ -80,6 +81,7 @@ export function createApp({
   api.use('/push', pushRouter(env));
   api.use('/buddy', buddyRouter(ctx));
   api.use('/blocks', blocksRouter(ctx));
+  api.use('/reports', reportsRouter(ctx));
   if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));
   app.use('/api', api);
 

@@ -4,6 +4,7 @@ import type request from 'supertest';
 import type { BuddyProfileInput } from '../contract';
 import { AuditLog } from '../models/audit-log';
 import { Block } from '../models/block';
+import { Report } from '../models/report';
 import { Booking } from '../models/booking';
 import { BuddyInvite, pairKey } from '../models/buddy-invite';
 import { BuddyMatch } from '../models/buddy-match';
@@ -106,6 +107,7 @@ export async function syncBuddyIndexes() {
     BuddyMatch.syncIndexes(),
     Block.syncIndexes(),
     Booking.syncIndexes(),
+    Report.syncIndexes(),
   ]);
 }
 
@@ -119,6 +121,7 @@ export async function clearBuddy() {
     BuddyMatch.deleteMany({}),
     Block.deleteMany({}),
     Booking.deleteMany({}),
+    Report.deleteMany({}),
     AuditLog.deleteMany({}),
     Notification.deleteMany({}),
   ]);
