@@ -3,9 +3,12 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { addDays, todayIst } from './domain/roster-rules';
-import { assertNoPhone } from './test/assert-no-phone';
+import { assertNoPersonalData, assertNoPhone } from './test/assert-no-phone';
 import { csrfToken, createUser, loginAs, type TestRole } from './test/auth-helpers';
 import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
+import { BuddyProfile } from './models/buddy-profile';
+import { User } from './models/user';
+import { clearBuddy, memberAgent, seedProfile, syncBuddyIndexes } from './test/buddy-helpers';
 import { createTrainer, seedRosterBasics, send } from './test/roster-helpers';
 
 type Agent = ReturnType<typeof request.agent>;
@@ -14,7 +17,7 @@ const ID = '64b000000000000000000000'; // a valid id that matches nothing
 const ANY = ROLES;
 
 interface Endpoint {
-  method: 'get' | 'post' | 'delete';
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete';
   path: string;
   allowed: TestRole[];
   body?: object;
@@ -44,6 +47,35 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'get', path: '/api/push/vapid-public-key', allowed: ANY },
   { method: 'post', path: '/api/push/subscribe', allowed: ANY, body: {} },
   { method: 'delete', path: '/api/push/subscribe', allowed: ANY, body: {} },
+  // Sprint 3: Gym Buddy (members only) and staff member details.
+  { method: 'get', path: '/api/buddy/me', allowed: ['member'] },
+  { method: 'put', path: '/api/buddy/profile', allowed: ['member'], body: {} },
+  { method: 'delete', path: '/api/buddy/profile', allowed: ['member'] },
+  { method: 'get', path: '/api/buddy/top-match', allowed: ['member'] },
+  { method: 'post', path: '/api/buddy/skip', allowed: ['member'], body: {} },
+  { method: 'get', path: '/api/buddy/invites', allowed: ['member'] },
+  { method: 'post', path: '/api/buddy/invites', allowed: ['member'], body: {} },
+  { method: 'post', path: `/api/buddy/invites/${ID}/accept`, allowed: ['member'] },
+  { method: 'post', path: `/api/buddy/invites/${ID}/decline`, allowed: ['member'] },
+  { method: 'post', path: `/api/buddy/invites/${ID}/cancel`, allowed: ['member'] },
+  { method: 'get', path: '/api/buddy/matches', allowed: ['member'] },
+  { method: 'post', path: `/api/buddy/matches/${ID}/seen`, allowed: ['member'] },
+  {
+    method: 'patch',
+    path: `/api/users/${ID}/member-details`,
+    allowed: ['owner', 'admin'],
+    body: {},
+  },
+  {
+    method: 'post',
+    path: `/api/users/${ID}/women-only-verification`,
+    allowed: ['owner', 'admin'],
+  },
+  {
+    method: 'delete',
+    path: `/api/users/${ID}/women-only-verification`,
+    allowed: ['owner', 'admin'],
+  },
 ];
 
 let app: Express;
@@ -53,6 +85,9 @@ beforeAll(async () => {
   await connectTestDb();
   for (const role of ROLES) await createUser(role);
   await seedRosterBasics();
+  await syncBuddyIndexes();
+  // The matrix member is an adult so buddy routes reach their own checks (409 not_opted_in).
+  await User.updateOne({ role: 'member' }, { dateOfBirth: new Date('1995-05-05T00:00:00Z') });
   app = createApp({ env: testEnv() });
   for (const role of ROLES) agents[role] = await loginAs(app, role);
 });
@@ -115,5 +150,52 @@ describe('no phone numbers in any Sprint 2 read response', () => {
     }
     const [pending] = (await agents.owner.get('/api/requests')).body.requests;
     assertNoPhone((await agents.owner.get(`/api/requests/${pending.id}/preview`)).body);
+  });
+});
+
+describe('B-08 no phone or personal data in any Sprint 3 buddy response', () => {
+  it('sweeps every buddy GET and write response with populated data', async () => {
+    await clearBuddy();
+    await seedProfile('Aarav', { bio: 'Push pull legs' });
+    await seedProfile('Kabir', { bio: 'Powerlifting basics' });
+    await seedProfile('Rohan');
+    const aarav = await memberAgent(app, 'Aarav');
+    const kabir = await memberAgent(app, 'Kabir');
+    const kabirId = (await User.findOne({ firstName: 'Kabir' }))!.id;
+    const rohanId = (await User.findOne({ firstName: 'Rohan' }))!.id;
+    const bodies: [string, unknown, string[]?][] = [];
+    const rec = (label: string, res: { body: unknown }, allow?: string[]) =>
+      bodies.push([label, res.body, allow]);
+
+    rec('GET /buddy/me', await aarav.get('/api/buddy/me'), ['gender']);
+    rec(
+      'PUT /buddy/profile',
+      await send(aarav, 'put', '/api/buddy/profile', {
+        goal: 'muscle_gain',
+        usualSlot: '18:30',
+        workoutType: 'weights',
+        level: 'intermediate',
+        bio: 'Push pull legs',
+        consent: true,
+      }),
+    );
+    rec('GET /buddy/top-match', await aarav.get('/api/buddy/top-match'));
+    const sent = await send(aarav, 'post', '/api/buddy/invites', { memberId: kabirId });
+    rec('POST /buddy/invites', sent);
+    await send(aarav, 'post', '/api/buddy/invites', { memberId: rohanId });
+    rec('GET /buddy/invites (invitee)', await kabir.get('/api/buddy/invites'));
+    rec('GET /buddy/invites (inviter)', await aarav.get('/api/buddy/invites'));
+    rec('GET /api/notifications (invitee)', await kabir.get('/api/notifications'));
+    const accepted = await send(kabir, 'post', `/api/buddy/invites/${sent.body.invite.id}/accept`);
+    rec('POST /buddy/invites/:id/accept', accepted);
+    rec('GET /buddy/matches', await aarav.get('/api/buddy/matches'));
+    rec('GET /buddy/matches (partner)', await kabir.get('/api/buddy/matches'));
+    rec('GET /api/notifications (inviter)', await aarav.get('/api/notifications'));
+    for (const [label, body, allow] of bodies) {
+      assertNoPersonalData(body, { path: label, allowKeys: allow });
+    }
+    expect(bodies.some(([l]) => l === 'POST /buddy/invites/:id/accept')).toBe(true);
+    expect((accepted.body as { match?: unknown }).match).toBeTruthy();
+    await BuddyProfile.deleteMany({});
   });
 });
