@@ -4,12 +4,16 @@ import type { Env } from '../config/env';
 import { createPushChannel } from '../services/push-channel';
 import { handlePushJob } from './handlers/push';
 import { runBuddySweep } from './handlers/buddy-sweep';
+import { runMediaSweep } from './handlers/media-sweep';
+import { LocalDiskMediaStore } from '../services/media/local-store';
 import { runMissedSweep } from './handlers/missed-sweep';
 import { Notifier } from '../services/notifier';
 import { BullJobQueue, NOTIFICATIONS_QUEUE, createRedis } from './queue';
 
 export const ATTENDANCE_QUEUE = 'attendance';
 export const BUDDY_QUEUE = 'buddy';
+export const FEED_QUEUE = 'feed';
+export const MEDIA_SWEEP_EVERY_MS = 900_000;
 export const SWEEP_EVERY_MS = 300_000;
 export const BUDDY_SWEEP_EVERY_MS = 60_000;
 
@@ -21,7 +25,13 @@ export interface RunningWorkers {
 export async function startWorkers(
   env: Pick<
     Env,
-    'REDIS_URL' | 'pushEnabled' | 'VAPID_PUBLIC_KEY' | 'VAPID_PRIVATE_KEY' | 'VAPID_SUBJECT'
+    | 'REDIS_URL'
+    | 'pushEnabled'
+    | 'VAPID_PUBLIC_KEY'
+    | 'VAPID_PRIVATE_KEY'
+    | 'VAPID_SUBJECT'
+    | 'MEDIA_DIR'
+    | 'mediaPublicBase'
   >,
   logger: Logger,
   opts: { prefix?: string } = {},
@@ -62,7 +72,16 @@ export async function startWorkers(
     },
     { connection, concurrency: 1, ...prefix },
   );
-  for (const w of [notifications, attendance, buddy]) {
+  const store = new LocalDiskMediaStore(env.MEDIA_DIR, env.mediaPublicBase);
+  const feed = new Worker(
+    FEED_QUEUE,
+    async () => {
+      const r = await runMediaSweep(new Date(), { store });
+      if (r.orphans + r.removed + r.expiredStories > 0) logger.info(r, 'media sweep');
+    },
+    { connection, concurrency: 1, ...prefix },
+  );
+  for (const w of [notifications, attendance, buddy, feed]) {
     w.on('failed', (job, err) => logger.warn({ job: job?.id, err: err.message }, 'job failed'));
   }
 
@@ -78,7 +97,15 @@ export async function startWorkers(
     { every: BUDDY_SWEEP_EVERY_MS },
     { name: 'buddy-sweep', data: {} },
   );
-  logger.info('workers started (notifications, attendance, buddy; sweeps every 5 min and 60 s)');
+  const feedScheduler = new Queue(FEED_QUEUE, { connection, ...prefix });
+  await feedScheduler.upsertJobScheduler(
+    'media-sweep',
+    { every: MEDIA_SWEEP_EVERY_MS },
+    { name: 'media-sweep', data: {} },
+  );
+  logger.info(
+    'workers started (notifications, attendance, buddy, feed; sweeps every 5 min, 60 s and 15 min)',
+  );
 
   return {
     async close() {
@@ -86,6 +113,8 @@ export async function startWorkers(
         notifications.close(),
         attendance.close(),
         buddy.close(),
+        feed.close(),
+        feedScheduler.close(),
         scheduler.close(),
         buddyScheduler.close(),
         pushQueue.close(),
