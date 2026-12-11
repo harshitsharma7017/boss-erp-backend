@@ -13,6 +13,7 @@ import { Notifier } from './services/notifier';
 import { LocalDiskMediaStore } from './services/media/local-store';
 import type { MediaStore } from './services/media/store';
 import { writeLimit } from './services/feed/write-limit';
+import { feedRouters } from './routes/feed';
 import { mediaFilesRouter, mediaRouter } from './routes/media';
 import { createLogger } from './lib/logger';
 import { csrfProtection } from './middleware/csrf';
@@ -103,6 +104,9 @@ export function createApp({
   api.use('/admin', adminSafetyRouter(ctx));
   const feedWrites = writeLimit(60); // uploads, posts and stories count together
   api.use('/media', mediaRouter(ctx, feedWrites));
+  const community = feedRouters(ctx, feedWrites);
+  api.use('/feed', community.feed);
+  api.use('/posts', community.posts);
   if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));
   app.use('/api', api);
 
