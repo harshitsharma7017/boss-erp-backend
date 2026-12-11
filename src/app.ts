@@ -108,6 +108,7 @@ export function createApp({
   api.use('/feed', community.feed);
   api.use('/posts', community.posts);
   api.use('/saved', community.saved);
+  api.use('/stories', community.stories);
   if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));
   app.use('/api', api);
 

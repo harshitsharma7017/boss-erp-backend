@@ -1,0 +1,97 @@
+import mongoose from 'mongoose';
+import type { CreateStory, StoriesResponse } from '../../contract';
+import { STORIES_PER_DAY, STORY_TTL_HOURS } from '../../domain/feed/constants';
+import { groupStories } from '../../domain/feed/stories';
+import { HttpError } from '../../lib/http-error';
+import { Media } from '../../models/media';
+import { Story } from '../../models/story';
+import { claimMedia, embedMedia } from './attach';
+import { loadAuthors, storyDto } from './dto';
+import { hiddenAuthorsFor } from './visibility';
+
+const HOUR_MS = 3_600_000;
+
+export async function loadStories(
+  meId: string,
+  now: Date,
+  mediaBase: string,
+): Promise<StoriesResponse> {
+  const hidden = await hiddenAuthorsFor(meId);
+  const rows = await Story.find({
+    status: 'published',
+    expiresAt: { $gt: now },
+    authorId: { $nin: [...hidden] },
+  }).lean();
+  const groups = groupStories(
+    rows.map((r) => ({ ...r, id: String(r._id), authorId: String(r.authorId) })),
+    meId,
+    now,
+  );
+  const authors = await loadAuthors(groups.map((g) => g.authorId));
+  return {
+    groups: groups.flatMap((g) => {
+      const author = authors.get(g.authorId);
+      if (!author) return [];
+      return [
+        {
+          author,
+          isChallenge: g.isChallenge,
+          stories: g.stories.map((s) => storyDto(s, meId, mediaBase)),
+        },
+      ];
+    }),
+  };
+}
+
+export async function createStory(
+  me: { id: string; role: 'member' },
+  input: CreateStory,
+  now: Date,
+): Promise<{ story: InstanceType<typeof Story>; created: boolean }> {
+  const replay = await Story.findOne({ authorId: me.id, clientId: input.clientId });
+  if (replay) return { story: replay, created: false };
+  const recent = await Story.countDocuments({
+    authorId: me.id,
+    createdAt: { $gt: new Date(now.getTime() - 24 * HOUR_MS) },
+  });
+  if (recent >= STORIES_PER_DAY) {
+    throw new HttpError(429, 'Too many stories, try again later', 'rate_limited');
+  }
+  const expiresAt = new Date(now.getTime() + STORY_TTL_HOURS * HOUR_MS);
+  const session = await mongoose.startSession();
+  try {
+    let story: InstanceType<typeof Story> | null = null;
+    await session.withTransaction(async () => {
+      const media = await claimMedia(input.mediaId, me.id, 'story', session);
+      const [doc] = await Story.create(
+        [
+          {
+            authorId: me.id,
+            authorRole: me.role,
+            media: embedMedia(media),
+            caption: input.caption,
+            isChallenge: false,
+            pinned: false,
+            clientId: input.clientId,
+            createdAt: now,
+            expiresAt,
+          },
+        ],
+        { session },
+      );
+      await Media.updateOne(
+        { _id: media._id },
+        { attachedTo: { type: 'story', id: doc!._id }, expiresAt },
+        { session },
+      );
+      story = doc!;
+    });
+    return { story: story!, created: true };
+  } catch (e) {
+    const winner = await Story.findOne({ authorId: me.id, clientId: input.clientId });
+    if (winner) return { story: winner, created: false };
+    throw e;
+  } finally {
+    await session.endSession();
+  }
+}

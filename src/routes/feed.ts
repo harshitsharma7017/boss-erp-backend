@@ -2,7 +2,11 @@ import { Router, type RequestHandler } from 'express';
 import mongoose from 'mongoose';
 import {
   POST_CAPTION_MAX,
+  STORY_CAPTION_MAX,
   createPostSchema,
+  createStorySchema,
+  storiesResponseSchema,
+  storyResponseSchema,
   feedMeSchema,
   feedPageSchema,
   feedQuerySchema,
@@ -21,6 +25,9 @@ import { Post } from '../models/post';
 import { setLike, setSaved } from '../services/feed/likes';
 import { loadSavedPage } from '../services/feed/saved';
 import { writeLimit } from '../services/feed/write-limit';
+import { createStory, loadStories } from '../services/feed/stories';
+import { storyDto } from '../services/feed/dto';
+import { Story } from '../models/story';
 import { createPost } from '../services/feed/create-post';
 import { loadChannels, postDtos } from '../services/feed/dto';
 import { feedEligibilityFor, requireFeedEligible } from '../services/feed/eligible';
@@ -141,5 +148,52 @@ export function feedRouters(ctx: AppContext, writes: RequestHandler) {
     );
   });
 
-  return { feed, posts, saved };
+  const stories = Router();
+  stories.use(...guard, eligible);
+  stories.get('/', async (req, res) => {
+    res.json(storiesResponseSchema.parse(await loadStories(req.user!.id, ctx.clock(), base)));
+  });
+  stories.post('/', writes, async (req, res) => {
+    const raw = typeof req.body?.caption === 'string' ? req.body.caption : '';
+    const caption = validateCaption(raw, STORY_CAPTION_MAX);
+    if (!caption.ok) {
+      throw new HttpError(
+        400,
+        caption.code === 'caption_too_long'
+          ? 'Caption is too long'
+          : 'Captions cannot contain contact details',
+        caption.code,
+      );
+    }
+    const input = createStorySchema.parse({ ...req.body, caption: caption.text });
+    const me = req.user!;
+    const { story, created } = await createStory({ id: me.id, role: 'member' }, input, ctx.clock());
+    res
+      .status(created ? 201 : 200)
+      .json(storyResponseSchema.parse({ story: storyDto(story.toObject(), me.id, base) }));
+  });
+  stories.delete('/:id', writes, async (req, res) => {
+    const id = String(req.params.id);
+    const me = req.user!.id;
+    const own = /^[0-9a-f]{24}$/i.test(id) ? await Story.findOne({ _id: id, authorId: me }) : null;
+    if (!own) throw new HttpError(404, 'Story not found', 'story_not_found');
+    if (own.status !== 'removed') {
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          await Story.updateOne({ _id: id }, { status: 'removed' }, { session });
+          await Media.updateMany({ 'attachedTo.id': id }, { status: 'deleted' }, { session });
+          await audit(
+            { actorId: me, action: 'story.remove_own', entity: 'story', entityId: id },
+            { session },
+          );
+        });
+      } finally {
+        await session.endSession();
+      }
+    }
+    res.status(204).end();
+  });
+
+  return { feed, posts, saved, stories };
 }

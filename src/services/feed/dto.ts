@@ -107,7 +107,7 @@ export async function postDtos(rows: PostRow[], meId: string, mediaBase: string)
 
 interface StoryRow {
   _id: Types.ObjectId;
-  authorId: Types.ObjectId;
+  authorId: Types.ObjectId | string;
   media: unknown;
   caption?: string | null;
   isChallenge: boolean;

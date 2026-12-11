@@ -1,5 +1,5 @@
 import type { ClientSession } from 'mongoose';
-import { isValidObjectId } from 'mongoose';
+import { isValidObjectId, type Types } from 'mongoose';
 import { HttpError } from '../../lib/http-error';
 import { Media } from '../../models/media';
 
@@ -27,7 +27,7 @@ export async function claimMedia(
 
 /** Embedded snapshot a post or story carries. */
 export function embedMedia(m: {
-  _id: unknown;
+  _id: Types.ObjectId;
   width: number;
   height: number;
   blurhash: string;
