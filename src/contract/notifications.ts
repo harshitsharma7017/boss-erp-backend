@@ -5,6 +5,8 @@ export const NOTIFICATION_EVENT_TYPES = [
   'request_declined',
   'buddy_invite',
   'buddy_match',
+  'booking_created',
+  'booking_cancelled',
   'booking_reminder',
   'comment_on_post',
 ] as const;

@@ -146,8 +146,8 @@ export const buddyMatchSchema = z.object({
   createdAt: z.string(),
   /** True until the caller has seen the "It's a match" screen. */
   celebrate: z.boolean(),
-  /** Always null until bookings ship (Sprint 4). */
-  nextBooking: z.null(),
+  /** The next upcoming booked session with this partner, or null. */
+  nextBooking: z.lazy(() => bookingSchema).nullable(),
 });
 export type BuddyMatch = z.infer<typeof buddyMatchSchema>;
 export const matchesResponseSchema = z.object({ matches: z.array(buddyMatchSchema) });
@@ -157,3 +157,43 @@ export const createInviteResponseSchema = z.union([
   z.object({ match: buddyMatchSchema, autoMatched: z.literal(true) }),
 ]);
 export type CreateInviteResponse = z.infer<typeof createInviteResponseSchema>;
+
+// ---- Sprint 4: joint booking ----
+
+export const BOOKING_STATUSES = ['booked', 'cancelled'] as const;
+export const REMINDER_KINDS = ['2h', '15m'] as const;
+export const REMINDER_STATUSES = ['pending', 'sent', 'skipped', 'cancelled'] as const;
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const bookingSchema = z.object({
+  id: z.string(),
+  matchId: z.string(),
+  partner: publicUserSchema,
+  date: dateSchema,
+  startTime: z.string(),
+  durationMin: z.number().int(),
+  startsAt: z.string(),
+  status: z.enum(BOOKING_STATUSES),
+  reminders: z.array(
+    z.object({
+      kind: z.enum(REMINDER_KINDS),
+      sendAt: z.string(),
+      status: z.enum(REMINDER_STATUSES),
+    }),
+  ),
+  createdAt: z.string(),
+});
+export type Booking = z.infer<typeof bookingSchema>;
+
+/** Both fields omitted books the suggestion (one tap); otherwise both are required. */
+export const createBookingSchema = z
+  .object({ date: dateSchema.optional(), startTime: z.string().optional() })
+  .refine((v) => (v.date === undefined) === (v.startTime === undefined), {
+    message: 'Send date and startTime together',
+  });
+export type CreateBooking = z.infer<typeof createBookingSchema>;
+
+export const bookingSuggestionSchema = z.object({ date: dateSchema, startTime: z.string() });
+export type BookingSuggestion = z.infer<typeof bookingSuggestionSchema>;
+
+export const bookingsResponseSchema = z.object({ bookings: z.array(bookingSchema) });

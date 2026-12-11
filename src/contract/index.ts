@@ -10,3 +10,4 @@ export * from './schemas/requests';
 export * from './schemas/attendance';
 export * from './schemas/notifications';
 export * from './schemas/buddy';
+export * from './schemas/safety';

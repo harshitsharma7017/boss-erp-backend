@@ -25,6 +25,8 @@ import {
   buddyCandidateSchema,
   buddyProfileInputSchema,
   updateMemberDetailsSchema,
+  createBookingSchema,
+  createReportSchema,
 } from './index';
 
 const minutes = (t: string) => {
@@ -241,5 +243,48 @@ describe('buddy contract', () => {
     expect(updateMemberDetailsSchema.safeParse({}).success).toBe(false);
     expect(updateMemberDetailsSchema.safeParse({ dateOfBirth: '2000-01-31' }).success).toBe(true);
     expect(updateMemberDetailsSchema.safeParse({ dateOfBirth: '31/01/2000' }).success).toBe(false);
+  });
+});
+
+describe('sprint 4 contract', () => {
+  it('a booking request is empty (one tap) or has date and startTime together', () => {
+    expect(createBookingSchema.safeParse({}).success).toBe(true);
+    expect(createBookingSchema.safeParse({ date: '2027-01-05', startTime: '18:30' }).success).toBe(
+      true,
+    );
+    expect(createBookingSchema.safeParse({ date: '2027-01-05' }).success).toBe(false);
+    expect(createBookingSchema.safeParse({ startTime: '18:30' }).success).toBe(false);
+  });
+
+  it('a report defaults to also block, caps the note at 280 and only targets members', () => {
+    const base = { targetType: 'member', targetId: 'x', reason: 'spam', context: 'match' };
+    expect(createReportSchema.parse(base).alsoBlock).toBe(true);
+    expect(createReportSchema.safeParse({ ...base, note: 'x'.repeat(281) }).success).toBe(false);
+    expect(createReportSchema.safeParse({ ...base, targetType: 'post' }).success).toBe(false);
+    expect(createReportSchema.safeParse({ ...base, reason: 'rude' }).success).toBe(false);
+  });
+
+  it('booking notifications have typed payloads', () => {
+    const base = { id: 'n', readAt: null, createdAt: 'x' };
+    const payload = {
+      bookingId: 'b',
+      memberId: 'm',
+      firstName: 'Kabir',
+      date: '2027-01-05',
+      startTime: '18:30',
+    };
+    expect(
+      notificationSchema.safeParse({ ...base, type: 'booking_created', payload }).success,
+    ).toBe(true);
+    expect(
+      notificationSchema.safeParse({
+        ...base,
+        type: 'booking_reminder',
+        payload: { ...payload, kind: '2h' },
+      }).success,
+    ).toBe(true);
+    expect(
+      notificationSchema.safeParse({ ...base, type: 'booking_created', payload: {} }).success,
+    ).toBe(false);
   });
 });

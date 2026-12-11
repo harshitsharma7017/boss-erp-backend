@@ -29,6 +29,18 @@ export const buddyMatchPayloadSchema = z.object({
   memberId: z.string(),
   firstName: z.string(),
 });
+export const bookingPayloadSchema = z.object({
+  bookingId: z.string(),
+  memberId: z.string(),
+  firstName: z.string(),
+  date: isoDateSchema,
+  startTime: z.string(),
+});
+export const bookingReminderPayloadSchema = bookingPayloadSchema.extend({
+  kind: z.enum(['2h', '15m']),
+});
+export type BookingPayload = z.infer<typeof bookingPayloadSchema>;
+export type BookingReminderPayload = z.infer<typeof bookingReminderPayloadSchema>;
 export type BuddyInvitePayload = z.infer<typeof buddyInvitePayloadSchema>;
 export type BuddyMatchPayload = z.infer<typeof buddyMatchPayloadSchema>;
 
@@ -43,10 +55,16 @@ export const notificationSchema = z.union([
   }),
   z.object({ ...base, type: z.literal('buddy_invite'), payload: buddyInvitePayloadSchema }),
   z.object({ ...base, type: z.literal('buddy_match'), payload: buddyMatchPayloadSchema }),
-  // Other event types are not produced yet; their payload is opaque until their sprint.
   z.object({
     ...base,
-    type: z.enum(['booking_reminder', 'comment_on_post']),
+    type: z.enum(['booking_created', 'booking_cancelled']),
+    payload: bookingPayloadSchema,
+  }),
+  z.object({ ...base, type: z.literal('booking_reminder'), payload: bookingReminderPayloadSchema }),
+  // comment_on_post is not produced yet; its payload is opaque until its sprint.
+  z.object({
+    ...base,
+    type: z.literal('comment_on_post'),
     payload: z.record(z.string(), z.unknown()),
   }),
 ]);
