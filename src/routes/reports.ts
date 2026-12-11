@@ -7,14 +7,17 @@ import { containsContactInfo } from '../domain/safety/contact-filter';
 import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { Media } from '../models/media';
 import { Report } from '../models/report';
 import { User } from '../models/user';
 import { blockAndSever } from '../services/buddy/blocks';
+import type { ReportedType } from '../services/feed/reported';
+import { resolveReportTarget } from '../services/feed/report-target';
 
 export const REPORTS_PER_HOUR = 5;
 const HOUR_MS = 3_600_000;
 
-/** Member-only reports about another member. Reporter and target identity never leave admin views. */
+/** Member-only reports about another member or about feed content (post, story, comment). Reporter and target identity never leave admin views. */
 export function reportsRouter(ctx: AppContext): Router {
   const router = Router();
   router.use(requireAuth(ctx.env), requireRole('member'));
@@ -32,12 +35,21 @@ export function reportsRouter(ctx: AppContext): Router {
   router.post('/', async (req, res) => {
     const input = createReportSchema.parse(req.body);
     const me = req.user!.id;
-    if (input.targetId === me)
+    const isMember = input.targetType === 'member';
+    if (isMember && input.targetId === me)
       throw new HttpError(400, 'You cannot report yourself', 'report_self');
-    const target = isValidObjectId(input.targetId)
-      ? await User.findOne({ _id: input.targetId, role: 'member' }, { _id: 1 })
-      : null;
-    if (!target) throw new HttpError(404, 'Member not found', 'user_not_found');
+    if (!isMember && input.reason === 'fake_profile') {
+      throw new HttpError(400, 'Invalid reason for content', 'validation_error');
+    }
+    if (!isMember && !isValidObjectId(input.targetId)) {
+      throw new HttpError(404, 'Not found', `${input.targetType}_not_found`);
+    }
+    if (isMember) {
+      const target = isValidObjectId(input.targetId)
+        ? await User.findOne({ _id: input.targetId, role: 'member' }, { _id: 1 })
+        : null;
+      if (!target) throw new HttpError(404, 'Member not found', 'user_not_found');
+    }
     if (input.note && containsContactInfo(input.note)) {
       throw new HttpError(400, 'Remove contact details from your note', 'note_contact_info');
     }
@@ -45,7 +57,7 @@ export function reportsRouter(ctx: AppContext): Router {
     const now = ctx.clock();
     const open = await Report.findOne({
       reporterId: me,
-      targetType: 'member',
+      targetType: input.targetType,
       targetId: input.targetId,
       status: 'open',
     });
@@ -54,8 +66,16 @@ export function reportsRouter(ctx: AppContext): Router {
     let created = false;
     if (open) {
       reportId = open.id;
-      if (input.alsoBlock) blocked = await alsoBlock(me, input.targetId, now);
+      const authorId = isMember ? input.targetId : open.snapshot?.authorId;
+      if (input.alsoBlock && authorId && (isMember || open.snapshot?.authorRole === 'member')) {
+        blocked = await alsoBlock(me, String(authorId), now);
+      }
     } else {
+      // Content must be visible to the reporter, so it is checked after the replay case above
+      // (reported content is hidden from the reporter at once).
+      const content = isMember
+        ? null
+        : await resolveReportTarget(me, input.targetType as ReportedType, input.targetId, now);
       const recent = await Report.countDocuments({
         reporterId: me,
         createdAt: { $gt: new Date(now.getTime() - HOUR_MS) },
@@ -70,8 +90,17 @@ export function reportsRouter(ctx: AppContext): Router {
             [
               {
                 reporterId: me,
-                targetType: 'member',
+                targetType: input.targetType,
                 targetId: input.targetId,
+                snapshot: content && {
+                  authorId: content.authorId,
+                  authorRole: content.authorRole,
+                  postId: content.postId,
+                  text: content.text,
+                  media: content.media,
+                  contentCreatedAt: content.contentCreatedAt,
+                  expiresAt: content.expiresAt,
+                },
                 reason: input.reason,
                 note: input.note || null,
                 context: input.context,
@@ -86,8 +115,16 @@ export function reportsRouter(ctx: AppContext): Router {
             { actorId: me, action: 'report.create', entity: 'report', entityId: reportId },
             { session },
           );
-          if (input.alsoBlock) {
-            await blockAndSever(me, input.targetId, session, now);
+          if (content && (input.targetType === 'post' || input.targetType === 'story')) {
+            // Files under a report are kept for the review, even for a story that expires.
+            await Media.updateMany(
+              { 'attachedTo.type': input.targetType, 'attachedTo.id': input.targetId },
+              { $set: { evidenceHold: true } },
+              { session },
+            );
+          }
+          if (input.alsoBlock && (isMember || content?.authorRole === 'member')) {
+            await blockAndSever(me, isMember ? input.targetId : content!.authorId, session, now);
             blocked = true;
           }
         });

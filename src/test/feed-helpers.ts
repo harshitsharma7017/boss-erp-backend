@@ -4,7 +4,7 @@ import request from 'supertest';
 import { createApp, type AppDeps } from '../app';
 import { LocalDiskMediaStore } from '../services/media/local-store';
 import { Channel } from '../models/channel';
-import { csrfToken } from './auth-helpers';
+import { csrfToken, loginAs } from './auth-helpers';
 import { createMember, memberAgent } from './buddy-helpers';
 import { testEnv } from './helpers';
 import { makeJpeg, tempMediaDir } from './media-fixtures';
@@ -108,4 +108,21 @@ export async function deleteComment(agent: Agent, postId: string, commentId: str
   return agent
     .delete(`/api/posts/${postId}/comments/${commentId}`)
     .set('X-CSRF-Token', await csrfToken(agent));
+}
+
+export async function reportContent(
+  agent: Agent,
+  targetType: 'post' | 'story' | 'comment',
+  targetId: string,
+  extra: Record<string, unknown> = {},
+) {
+  return agent
+    .post('/api/reports')
+    .set('X-CSRF-Token', await csrfToken(agent))
+    .send({ targetType, targetId, reason: 'spam', context: 'feed', ...extra });
+}
+
+/** A signed-in staff user (owner or admin). Create the user first with createUser. */
+export async function staffAgent(app: Express, role: 'owner' | 'admin') {
+  return loginAs(app, role);
 }
