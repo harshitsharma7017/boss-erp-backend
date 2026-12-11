@@ -32,12 +32,14 @@ import { createPost } from '../services/feed/create-post';
 import { loadChannels, postDtos } from '../services/feed/dto';
 import { feedEligibilityFor, requireFeedEligible } from '../services/feed/eligible';
 import { loadFeedPage, loadVisiblePost } from '../services/feed/posts';
+import { commentsRouter } from './comments';
 
 /** Community routers. Every route is member-only; all but /feed/me also need feed eligibility. */
 export function feedRouters(ctx: AppContext, writes: RequestHandler) {
   const base = ctx.env.mediaPublicBase;
   const guard = [requireAuth(ctx.env), requireRole('member')] as const;
   const eligible = requireFeedEligible(ctx);
+  const commentWrites = writeLimit(30); // comment writes have their own per-minute limit
   const likeSave = writeLimit(120); // likes and saves have their own, higher limit
 
   const feed = Router();
@@ -84,6 +86,8 @@ export function feedRouters(ctx: AppContext, writes: RequestHandler) {
     const [post] = await postDtos([row.toObject()], me.id, base);
     res.status(created ? 201 : 200).json(postResponseSchema.parse({ post }));
   });
+
+  posts.use('/:postId/comments', commentsRouter(ctx, commentWrites));
 
   posts.delete('/:id', writes, async (req, res) => {
     const id = String(req.params.id);

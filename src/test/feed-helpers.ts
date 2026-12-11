@@ -87,3 +87,25 @@ export async function createStory(
     .set('X-CSRF-Token', token)
     .send({ clientId: opts.clientId ?? randomUUID(), mediaId, caption: opts.caption ?? '' });
 }
+
+export async function createComment(
+  agent: Agent,
+  postId: string,
+  opts: { body?: string; parentId?: string; clientId?: string } = {},
+) {
+  const token = await csrfToken(agent);
+  return agent
+    .post(`/api/posts/${postId}/comments`)
+    .set('X-CSRF-Token', token)
+    .send({
+      clientId: opts.clientId ?? randomUUID(),
+      body: opts.body ?? 'Nice work',
+      ...(opts.parentId ? { parentId: opts.parentId } : {}),
+    });
+}
+
+export async function deleteComment(agent: Agent, postId: string, commentId: string) {
+  return agent
+    .delete(`/api/posts/${postId}/comments/${commentId}`)
+    .set('X-CSRF-Token', await csrfToken(agent));
+}
