@@ -27,6 +27,13 @@ import {
   updateMemberDetailsSchema,
   createBookingSchema,
   createReportSchema,
+  createPostSchema,
+  createStorySchema,
+  feedQuerySchema,
+  postSchema,
+  IMAGE_UPLOAD_ACCEPT,
+  IMAGE_UPLOAD_MAX_BYTES,
+  IMAGE_REJECT_REASONS,
 } from './index';
 
 const minutes = (t: string) => {
@@ -286,5 +293,50 @@ describe('sprint 4 contract', () => {
     expect(
       notificationSchema.safeParse({ ...base, type: 'booking_created', payload: {} }).success,
     ).toBe(false);
+  });
+});
+
+describe('feed contract', () => {
+  const clientId = '3f2b8a52-6a7e-4c1e-9d0b-0f6f3c9a1b11';
+
+  it('accepts only still jpeg, png and webp pickers and an 8 MiB cap', () => {
+    expect(IMAGE_UPLOAD_ACCEPT).toEqual(['image/jpeg', 'image/png', 'image/webp']);
+    expect(IMAGE_UPLOAD_MAX_BYTES).toBe(8 * 1024 * 1024);
+    expect(IMAGE_REJECT_REASONS).toContain('video');
+    expect(IMAGE_REJECT_REASONS).toContain('heic');
+  });
+
+  it('validates post and story creation', () => {
+    expect(
+      createPostSchema.parse({ clientId, mediaId: 'm', channel: 'general', caption: '  hi  ' })
+        .caption,
+    ).toBe('hi');
+    expect(createPostSchema.parse({ clientId, mediaId: 'm', channel: 'general' }).caption).toBe('');
+    expect(
+      createPostSchema.safeParse({ clientId, mediaId: 'm', channel: 'g', caption: 'x'.repeat(501) })
+        .success,
+    ).toBe(false);
+    expect(
+      createPostSchema.safeParse({ clientId: 'nope', mediaId: 'm', channel: 'g' }).success,
+    ).toBe(false);
+    expect(
+      createStorySchema.safeParse({ clientId, mediaId: 'm', caption: 'x'.repeat(141) }).success,
+    ).toBe(false);
+  });
+
+  it('bounds the feed page size to 1..20', () => {
+    expect(feedQuerySchema.parse({ limit: '20' }).limit).toBe(20);
+    expect(feedQuerySchema.safeParse({ limit: '21' }).success).toBe(false);
+    expect(feedQuerySchema.safeParse({ limit: '0' }).success).toBe(false);
+  });
+
+  it('post author carries only the public user shape', () => {
+    const shape = Object.keys(postSchema.shape.author.shape).sort();
+    expect(shape).toEqual(['firstName', 'id', 'role']);
+  });
+
+  it('records own-removal audit actions', () => {
+    expect(AUDIT_ACTIONS).toContain('post.remove_own');
+    expect(AUDIT_ACTIONS).toContain('story.remove_own');
   });
 });

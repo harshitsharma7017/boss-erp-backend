@@ -29,5 +29,7 @@ export const AUDIT_ACTIONS = [
   'report.action',
   'buddy.restrict',
   'buddy.unrestrict',
+  'post.remove_own',
+  'story.remove_own',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
