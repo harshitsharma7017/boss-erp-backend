@@ -13,6 +13,7 @@ import { todayIst } from '../domain/roster-rules';
 import { containsContactInfo } from '../domain/safety/contact-filter';
 import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
+import { buddyBookingsRouter } from './buddy-bookings';
 import { buddyInvitesRouter } from './buddy-invites';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { BuddyProfile } from '../models/buddy-profile';
@@ -38,6 +39,7 @@ export function buddyRouter(ctx: AppContext): Router {
     }),
   );
   router.use(buddyInvitesRouter(ctx));
+  router.use(buddyBookingsRouter(ctx));
 
   router.get('/me', async (req, res) => {
     const u = await loadSelf(req.user!.id);
@@ -133,11 +135,18 @@ export function buddyRouter(ctx: AppContext): Router {
 
   router.delete('/profile', async (req, res) => {
     const id = req.user!.id;
+    const notifyIds: string[] = [];
     const session = await mongoose.startSession();
     try {
       await session.withTransaction(async () => {
         const had = await BuddyProfile.exists({ memberId: id }).session(session);
-        await removeFromBuddy(id, 'opt_out', session);
+        notifyIds.length = 0;
+        notifyIds.push(
+          ...(await removeFromBuddy(id, 'opt_out', session, {
+            now: ctx.clock(),
+            notifier: ctx.notifier,
+          })),
+        );
         if (had) {
           await audit(
             {
@@ -154,6 +163,7 @@ export function buddyRouter(ctx: AppContext): Router {
     } finally {
       await session.endSession();
     }
+    await ctx.notifier.dispatch(notifyIds);
     res.status(204).end();
   });
 

@@ -69,7 +69,7 @@ export function createApp({
   api.use(csrfProtection);
   api.use(healthRouter);
   api.use('/auth', authRouter(env));
-  api.use('/users', usersRouter(env));
+  api.use('/users', usersRouter(ctx));
   api.use('/shift-types', shiftTypesRouter(ctx));
   api.use('/settings', settingsRouter(env));
   api.use('/roster', rosterRouter(ctx));

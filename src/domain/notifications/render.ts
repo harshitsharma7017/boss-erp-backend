@@ -1,9 +1,13 @@
 import type {
+  BookingPayload,
+  BookingReminderPayload,
   BuddyInvitePayload,
   BuddyMatchPayload,
   RequestDecisionPayload,
   ShiftChangedPayload,
 } from '../../contract';
+
+import { formatSlot12h } from '../buddy/slots';
 
 export interface PushText {
   title: string;
@@ -68,6 +72,32 @@ export function renderPushText(type: string, payload: unknown): PushText {
       body: `You and ${p.firstName} can now book a session.`,
       url: `/member/buddy/matches/${p.matchId}`,
       tag: `match-${p.matchId}`,
+    };
+  }
+  if (type === 'booking_created' || type === 'booking_cancelled') {
+    const p = payload as BookingPayload;
+    const when = `${dayLabel(p.date)}, ${formatSlot12h(p.startTime)}`;
+    return type === 'booking_created'
+      ? {
+          title: 'Session booked',
+          body: `${p.firstName} booked ${when} for you both.`,
+          url: '/member/book',
+          tag: `booking-${p.bookingId}`,
+        }
+      : {
+          title: 'Session cancelled',
+          body: `Your session on ${when} was cancelled.`,
+          url: '/member/book',
+          tag: `booking-${p.bookingId}`,
+        };
+  }
+  if (type === 'booking_reminder') {
+    const p = payload as BookingReminderPayload;
+    return {
+      title: p.kind === '2h' ? 'Training in 2 hours' : 'Training in 15 minutes',
+      body: `With ${p.firstName} at ${formatSlot12h(p.startTime)}.`,
+      url: '/member/book',
+      tag: `booking-${p.bookingId}-${p.kind}`,
     };
   }
   return { title: 'BOSS Fitness', body: 'You have a new notification.', url: '/', tag: type };

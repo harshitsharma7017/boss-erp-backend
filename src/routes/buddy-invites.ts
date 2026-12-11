@@ -22,6 +22,7 @@ import { BuddySkip } from '../models/buddy-skip';
 import { Notification } from '../models/notification';
 import { User } from '../models/user';
 import { requireOptedIn } from '../services/buddy/access';
+import { nextBookingFor } from '../services/buddy/bookings';
 import { inviteDto, matchDto, personDto, reasonDtos } from '../services/buddy/dto';
 import { rankFor } from '../services/buddy/pool';
 
@@ -69,7 +70,7 @@ export function buddyInvitesRouter(ctx: AppContext): Router {
       reasons: reasonDtos(reasons),
       createdAt: match.createdAt.toISOString(),
       celebrate: !match.celebratedBy.some((x) => String(x) === meId),
-      nextBooking: null,
+      nextBooking: await nextBookingFor(String(match._id), meId, clock()),
     });
   };
 

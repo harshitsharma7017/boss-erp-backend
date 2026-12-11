@@ -6,7 +6,7 @@ import {
   userListItemSchema,
   type Role,
 } from '../contract';
-import type { Env } from '../config/env';
+import type { AppContext } from '../context';
 import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
 import { generateTemporaryPassword, hashPassword } from '../lib/password';
@@ -54,7 +54,8 @@ function toListItem(
   });
 }
 
-export function usersRouter(env: Env): Router {
+export function usersRouter(ctx: AppContext): Router {
+  const { env } = ctx;
   const router = Router();
   router.use(requireAuth(env), requireRole('owner', 'admin'));
 
@@ -170,9 +171,11 @@ export function usersRouter(env: Env): Router {
     const actor = req.user!;
     const input = updateMemberDetailsSchema.parse(req.body);
     const target = await loadManagedMember(actor.role, req.params.id!);
+    const notifyIds: string[] = [];
     const session = await mongoose.startSession();
     try {
       await session.withTransaction(async () => {
+        notifyIds.length = 0;
         const fresh = (await User.findById(target._id).session(session))!;
         if (input.gender !== undefined) fresh.gender = input.gender;
         if (input.dateOfBirth !== undefined) {
@@ -188,8 +191,13 @@ export function usersRouter(env: Env): Router {
           );
         }
         await fresh.save({ session });
-        if (!buddyEligibility(fresh, todayIst(new Date())).ok) {
-          await removeFromBuddy(fresh.id, 'ineligible', session);
+        if (!buddyEligibility(fresh, todayIst(ctx.clock())).ok) {
+          notifyIds.push(
+            ...(await removeFromBuddy(fresh.id, 'ineligible', session, {
+              now: ctx.clock(),
+              notifier: ctx.notifier,
+            })),
+          );
         }
         await audit(
           {
@@ -208,6 +216,7 @@ export function usersRouter(env: Env): Router {
     } finally {
       await session.endSession();
     }
+    await ctx.notifier.dispatch(notifyIds);
     const fresh = (await User.findById(target._id).select('+phone'))!;
     res.json({ user: await detailsResponse(fresh, actor) });
   });

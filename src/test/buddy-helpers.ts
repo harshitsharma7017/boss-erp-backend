@@ -1,9 +1,11 @@
 import type { Express } from 'express';
+import type { Types } from 'mongoose';
 import type request from 'supertest';
 import type { BuddyProfileInput } from '../contract';
 import { AuditLog } from '../models/audit-log';
 import { Block } from '../models/block';
-import { BuddyInvite } from '../models/buddy-invite';
+import { Booking } from '../models/booking';
+import { BuddyInvite, pairKey } from '../models/buddy-invite';
 import { BuddyMatch } from '../models/buddy-match';
 import { BuddyProfile } from '../models/buddy-profile';
 import { BuddySkip } from '../models/buddy-skip';
@@ -103,6 +105,7 @@ export async function syncBuddyIndexes() {
     BuddyInvite.syncIndexes(),
     BuddyMatch.syncIndexes(),
     Block.syncIndexes(),
+    Booking.syncIndexes(),
   ]);
 }
 
@@ -115,7 +118,23 @@ export async function clearBuddy() {
     BuddyInvite.deleteMany({}),
     BuddyMatch.deleteMany({}),
     Block.deleteMany({}),
+    Booking.deleteMany({}),
     AuditLog.deleteMany({}),
     Notification.deleteMany({}),
   ]);
+}
+
+/** An active match between two members, created straight in the database. */
+export async function matchUp(
+  a: { _id: Types.ObjectId; id: string },
+  b: { _id: Types.ObjectId; id: string },
+) {
+  const [x, y] = a.id < b.id ? [a, b] : [b, a];
+  return BuddyMatch.create({
+    aId: x._id,
+    bId: y._id,
+    pairKey: pairKey(a.id, b.id),
+    inviteId: x._id,
+    celebratedBy: [a._id, b._id],
+  });
 }
