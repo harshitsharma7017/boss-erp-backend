@@ -43,7 +43,7 @@ type Agent = ReturnType<typeof request.agent>;
 /** Sends a write with the CSRF header, the way the web app does. */
 export async function send(
   agent: Agent,
-  method: 'put' | 'delete' | 'post',
+  method: 'put' | 'delete' | 'post' | 'patch',
   url: string,
   body?: object,
 ) {

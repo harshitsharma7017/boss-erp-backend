@@ -1,0 +1,80 @@
+import type { Express } from 'express';
+import type request from 'supertest';
+import type { BuddyProfileInput } from '../contract';
+import { BuddyProfile } from '../models/buddy-profile';
+import { User } from '../models/user';
+import { createUser, loginAs } from './auth-helpers';
+import { send } from './roster-helpers';
+
+type Agent = ReturnType<typeof request.agent>;
+let seq = 0;
+
+export const memberEmail = (name: string) => `${name.toLowerCase()}@boss.test`;
+
+/** An adult active member by default. Pass dob: null for none; verified for women-only verification. */
+export async function createMember(
+  name: string,
+  opts: {
+    gender?: 'male' | 'female' | 'other' | null;
+    dob?: string | null;
+    verified?: boolean;
+  } = {},
+) {
+  const user = await createUser('member', {
+    firstName: name,
+    email: memberEmail(name),
+    phone: `+91970000${String(1000 + seq++)}`,
+  });
+  const gender = opts.gender === undefined ? 'male' : opts.gender;
+  await User.updateOne(
+    { _id: user._id },
+    {
+      ...(gender ? { gender } : { $unset: { gender: 1 } }),
+      ...(opts.dob === null
+        ? { $unset: { dateOfBirth: 1, ...(gender ? {} : { gender: 1 }) } }
+        : { dateOfBirth: new Date(`${opts.dob ?? '1995-05-05'}T00:00:00Z`) }),
+      ...(opts.verified ? { womenOnlyVerifiedAt: new Date() } : {}),
+    },
+  );
+  return user;
+}
+
+export const PROFILE: BuddyProfileInput = {
+  goal: 'muscle_gain',
+  usualSlot: '18:30',
+  workoutType: 'weights',
+  level: 'intermediate',
+  bio: '',
+  womenOnly: false,
+  consent: true,
+};
+
+export async function memberAgent(app: Express, name: string) {
+  return loginAs(app, 'member', memberEmail(name));
+}
+
+export async function optIn(agent: Agent, profile: Partial<BuddyProfileInput> = {}) {
+  return send(agent, 'put', '/api/buddy/profile', { ...PROFILE, ...profile });
+}
+
+/** Creates the member and their profile straight in the database (no HTTP). */
+export async function seedProfile(
+  name: string,
+  profile: Partial<BuddyProfileInput> = {},
+  opts: Parameters<typeof createMember>[1] = {},
+) {
+  const user = await createMember(name, opts);
+  const p = { ...PROFILE, ...profile };
+  await BuddyProfile.create({
+    memberId: user._id,
+    goal: p.goal,
+    usualSlot: p.usualSlot,
+    workoutType: p.workoutType,
+    level: p.level,
+    bio: p.bio,
+    womenOnly: p.womenOnly,
+    consentAt: new Date(),
+    consentVersion: 'buddy-v1',
+  });
+  return user;
+}
