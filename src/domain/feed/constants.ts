@@ -1,0 +1,10 @@
+export const PAGE_SIZE = 10;
+export const PAGE_MAX = 20;
+export const CAPTION_MAX = 500;
+export const STORY_CAPTION_MAX = 140;
+export const TAGS_MAX = 5;
+export const STORY_TTL_HOURS = 24;
+export const UPLOADS_PER_HOUR = 30;
+export const POSTS_PER_HOUR = 10;
+export const STORIES_PER_DAY = 10;
+export const ORPHAN_MEDIA_HOURS = 24;
