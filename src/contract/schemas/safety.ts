@@ -30,6 +30,7 @@ export const createReportSchema = z.object({
 });
 export type CreateReport = z.infer<typeof createReportSchema>;
 export const createReportResponseSchema = z.object({ reportId: z.string(), blocked: z.boolean() });
+export type CreateReportResponse = z.infer<typeof createReportResponseSchema>;
 
 export const REPORT_STATUSES = ['open', 'actioned', 'dismissed'] as const;
 
