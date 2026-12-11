@@ -44,11 +44,11 @@ export async function uploadImage(
   agent: Agent,
   buffer: Buffer,
   kind: 'post' | 'story' = 'post',
-  opts: { clientId?: string; filename?: string; contentType?: string } = {},
+  opts: { clientId?: string; filename?: string; contentType?: string; url?: string } = {},
 ) {
   const token = await csrfToken(agent);
   return agent
-    .post('/api/media/upload')
+    .post(opts.url ?? '/api/media/upload')
     .set('X-CSRF-Token', token)
     .field('kind', kind)
     .field('clientId', opts.clientId ?? randomUUID())

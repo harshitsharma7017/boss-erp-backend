@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import type { CreateStory, StoriesResponse } from '../../contract';
 import { STORIES_PER_DAY, STORY_TTL_HOURS } from '../../domain/feed/constants';
 import { groupStories } from '../../domain/feed/stories';
+import { audit } from '../../lib/audit';
 import { HttpError } from '../../lib/http-error';
 import { Media } from '../../models/media';
 import { Story } from '../../models/story';
@@ -57,9 +58,10 @@ export async function loadStories(
 }
 
 export async function createStory(
-  me: { id: string; role: 'member' },
+  me: { id: string; role: 'member' | 'owner' | 'admin' },
   input: CreateStory,
   now: Date,
+  opts: { challenge?: boolean } = {},
 ): Promise<{ story: InstanceType<typeof Story>; created: boolean }> {
   const replay = await Story.findOne({ authorId: me.id, clientId: input.clientId });
   if (replay) return { story: replay, created: false };
@@ -76,6 +78,10 @@ export async function createStory(
     let story: InstanceType<typeof Story> | null = null;
     await session.withTransaction(async () => {
       const media = await claimMedia(input.mediaId, me.id, 'story', session);
+      if (opts.challenge) {
+        // One pinned challenge at a time: the new one replaces the pin.
+        await Story.updateMany({ pinned: true }, { $set: { pinned: false } }, { session });
+      }
       const [doc] = await Story.create(
         [
           {
@@ -83,8 +89,8 @@ export async function createStory(
             authorRole: me.role,
             media: embedMedia(media),
             caption: input.caption,
-            isChallenge: false,
-            pinned: false,
+            isChallenge: !!opts.challenge,
+            pinned: !!opts.challenge,
             clientId: input.clientId,
             createdAt: now,
             expiresAt,
@@ -97,6 +103,12 @@ export async function createStory(
         { attachedTo: { type: 'story', id: doc!._id }, expiresAt },
         { session },
       );
+      if (opts.challenge) {
+        await audit(
+          { actorId: me.id, action: 'story.create_challenge', entity: 'story', entityId: doc!.id },
+          { session },
+        );
+      }
       story = doc!;
     });
     return { story: story!, created: true };

@@ -4,8 +4,12 @@ import { z } from 'zod';
 import {
   COMMENT_PAGE_SIZE,
   REPORT_NOTE_MAX,
+  adminPostSchema,
   adminPostsQuerySchema,
   adminPostsPageSchema,
+  adminStorySchema,
+  createChallengeStorySchema,
+  createStaffPostSchema,
 } from '../contract';
 import type { AppContext } from '../context';
 import type { ModerationOp } from '../domain/feed/moderation';
@@ -17,6 +21,10 @@ import { Post } from '../models/post';
 import { Report } from '../models/report';
 import { Story } from '../models/story';
 import { User } from '../models/user';
+import { STAFF_POSTS_PER_HOUR } from '../domain/feed/constants';
+import { checkedCaption, createPost } from '../services/feed/create-post';
+import { createStory } from '../services/feed/stories';
+import { parseUpload, uploadHandler } from './media';
 import { writeLimit } from '../services/feed/write-limit';
 import {
   adminCommentDtos,
@@ -233,6 +241,36 @@ export function adminCommunityRouter(ctx: AppContext): Router {
     if (!story) throw notFound('story');
     return { story };
   }
+
+  // Staff authoring: the same image pipeline and limits as members, without the feed-eligibility gate.
+  router.post('/media/upload', parseUpload, uploadHandler(ctx));
+
+  router.post('/posts', async (req, res) => {
+    const caption = checkedCaption(req.body?.caption);
+    const input = createStaffPostSchema.parse({ ...req.body, caption });
+    const me = req.user!;
+    const { post: row, created } = await createPost(
+      { id: me.id, role: me.role as 'owner' | 'admin' },
+      input,
+      clock(),
+      { limitPerHour: STAFF_POSTS_PER_HOUR, auditAction: 'post.create_staff' },
+    );
+    const [post] = await adminPostDtos([row.toObject()], me.id, base);
+    res.status(created ? 201 : 200).json(z.object({ post: adminPostSchema }).parse({ post }));
+  });
+
+  router.post('/stories/challenge', async (req, res) => {
+    const input = createChallengeStorySchema.parse(req.body);
+    const me = req.user!;
+    const { story: row, created } = await createStory(
+      { id: me.id, role: me.role as 'owner' | 'admin' },
+      input,
+      clock(),
+      { challenge: true },
+    );
+    const [story] = await adminStoryDtos([row.toObject()], base);
+    res.status(created ? 201 : 200).json(z.object({ story: adminStorySchema }).parse({ story }));
+  });
 
   async function loadMember(id: string | undefined) {
     const member = id && isValidObjectId(id) ? await User.findById(id) : null;

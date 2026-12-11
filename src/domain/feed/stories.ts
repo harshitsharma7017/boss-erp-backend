@@ -34,7 +34,7 @@ export function groupStories<T extends StoryLike>(
   const groups = [...byAuthor.entries()].map(([authorId, list]) => {
     list.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
     const newest = Math.max(...list.map((s) => s.createdAt.getTime()));
-    const challenge = list.some((s) => s.isChallenge || s.pinned);
+    const challenge = list.some((s) => s.pinned);
     const allSeen = list.every((s) => seenIds.has(s.id));
     return { authorId, isChallenge: challenge, allSeen, stories: list, newest };
   });

@@ -1,7 +1,6 @@
 import { Router, type RequestHandler } from 'express';
 import mongoose from 'mongoose';
 import {
-  POST_CAPTION_MAX,
   STORY_CAPTION_MAX,
   createPostSchema,
   createStorySchema,
@@ -29,7 +28,7 @@ import { writeLimit } from '../services/feed/write-limit';
 import { createStory, loadStories, markStoriesSeen } from '../services/feed/stories';
 import { storyDto } from '../services/feed/dto';
 import { Story } from '../models/story';
-import { createPost } from '../services/feed/create-post';
+import { checkedCaption, createPost } from '../services/feed/create-post';
 import { loadChannels, postDtos } from '../services/feed/dto';
 import { feedEligibilityFor, requireFeedEligible } from '../services/feed/eligible';
 import { loadFeedPage, loadVisiblePost } from '../services/feed/posts';
@@ -66,19 +65,8 @@ export function feedRouters(ctx: AppContext, writes: RequestHandler) {
   const posts = Router();
   posts.use(...guard, eligible);
   posts.post('/', writes, async (req, res) => {
-    // Caption problems get their own codes before the generic schema check.
-    const raw = typeof req.body?.caption === 'string' ? req.body.caption : '';
-    const caption = validateCaption(raw, POST_CAPTION_MAX);
-    if (!caption.ok) {
-      throw new HttpError(
-        400,
-        caption.code === 'caption_too_long'
-          ? 'Caption is too long'
-          : 'Captions cannot contain contact details',
-        caption.code,
-      );
-    }
-    const input = createPostSchema.parse({ ...req.body, caption: caption.text });
+    const caption = checkedCaption(req.body?.caption);
+    const input = createPostSchema.parse({ ...req.body, caption });
     const me = req.user!;
     const { post: row, created } = await createPost(
       { id: me.id, role: 'member' },

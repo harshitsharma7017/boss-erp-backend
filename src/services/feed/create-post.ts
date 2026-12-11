@@ -1,7 +1,9 @@
 import mongoose from 'mongoose';
-import type { CreatePost } from '../../contract';
+import { POST_CAPTION_MAX, type CreatePost } from '../../contract';
+import { validateCaption } from '../../domain/feed/caption';
 import { POSTS_PER_HOUR } from '../../domain/feed/constants';
 import { extractTags } from '../../domain/feed/tags';
+import { audit } from '../../lib/audit';
 import { HttpError } from '../../lib/http-error';
 import { Channel } from '../../models/channel';
 import { Media } from '../../models/media';
@@ -12,9 +14,10 @@ const HOUR_MS = 3_600_000;
 
 /** Creates the post once per clientId. Returns the row and whether it was newly created. */
 export async function createPost(
-  me: { id: string; role: 'member' },
+  me: { id: string; role: 'member' | 'owner' | 'admin' },
   input: CreatePost,
   now: Date,
+  opts: { limitPerHour?: number; auditAction?: 'post.create_staff' } = {},
 ): Promise<{ post: InstanceType<typeof Post>; created: boolean }> {
   const replay = await Post.findOne({ authorId: me.id, clientId: input.clientId });
   if (replay) return { post: replay, created: false };
@@ -25,7 +28,7 @@ export async function createPost(
     authorId: me.id,
     createdAt: { $gt: new Date(now.getTime() - HOUR_MS) },
   });
-  if (recent >= POSTS_PER_HOUR) {
+  if (recent >= (opts.limitPerHour ?? POSTS_PER_HOUR)) {
     throw new HttpError(429, 'Too many posts, try again later', 'rate_limited');
   }
 
@@ -55,6 +58,12 @@ export async function createPost(
         { attachedTo: { type: 'post', id: doc!._id } },
         { session },
       );
+      if (opts.auditAction) {
+        await audit(
+          { actorId: me.id, action: opts.auditAction, entity: 'post', entityId: doc!.id },
+          { session },
+        );
+      }
       post = doc!;
     });
     return { post: post!, created: true };
@@ -66,4 +75,19 @@ export async function createPost(
   } finally {
     await session.endSession();
   }
+}
+
+/** Validates a post caption, with its own error codes before the generic schema check. */
+export function checkedCaption(raw: unknown): string {
+  const caption = validateCaption(typeof raw === 'string' ? raw : '', POST_CAPTION_MAX);
+  if (!caption.ok) {
+    throw new HttpError(
+      400,
+      caption.code === 'caption_too_long'
+        ? 'Caption is too long'
+        : 'Captions cannot contain contact details',
+      caption.code,
+    );
+  }
+  return caption.text;
 }

@@ -31,7 +31,7 @@ const parser = multer({
 }).single('file');
 
 /** originalname and mimetype are never read: the type is decided from the bytes. */
-const parseUpload: RequestHandler = (req, res, next) => {
+export const parseUpload: RequestHandler = (req, res, next) => {
   parser(req, res, (err: unknown) => {
     if (!err) return next();
     if (err instanceof MulterError && err.code === 'LIMIT_FILE_SIZE') {
@@ -46,10 +46,15 @@ const parseUpload: RequestHandler = (req, res, next) => {
 
 export function mediaRouter(ctx: AppContext, writes: RequestHandler): Router {
   const router = Router();
-  const limiter = new Limiter(2, 20_000);
   router.use(requireAuth(ctx.env), requireRole('member'), requireFeedEligible(ctx), writes);
+  router.post('/upload', parseUpload, uploadHandler(ctx));
+  return router;
+}
 
-  router.post('/upload', parseUpload, async (req, res) => {
+/** The upload step shared by member and staff routes; the caller adds auth, role and rate limits. */
+export function uploadHandler(ctx: AppContext): RequestHandler {
+  const limiter = new Limiter(2, 20_000);
+  return async (req, res) => {
     const me = req.user!.id;
     const { kind, clientId } = uploadFields.parse(req.body);
     const file = req.file;
@@ -101,9 +106,7 @@ export function mediaRouter(ctx: AppContext, writes: RequestHandler): Router {
       }
       throw e;
     }
-  });
-
-  return router;
+  };
 }
 
 /** Serves stored photos to any signed-in session. Checks the JWT only (no database read) to stay cheap per image. */
