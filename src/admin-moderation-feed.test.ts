@@ -1,3 +1,5 @@
+import { access } from 'node:fs/promises';
+import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AuditLog } from './models/audit-log';
 import { Block } from './models/block';
@@ -21,6 +23,7 @@ import {
   seedChannels,
 } from './test/feed-helpers';
 import { closeTestDb, connectTestDb } from './test/helpers';
+import { runMediaSweep } from './jobs/handlers/media-sweep';
 import { send } from './test/roster-helpers';
 
 const START = new Date('2026-12-11T10:00:00Z');
@@ -256,6 +259,41 @@ describe('content moderation queue (F-08, F-09)', () => {
       evidenceHold: false,
       status: 'deleted',
     });
+  });
+
+  it('the sweep keeps a reported story file through expiry, the review and the retention period', async () => {
+    const { aarav, kabir, admin } = await setup();
+    const story = (await createStory(aarav.agent)).body.story.id;
+    const id = (await reportContent(kabir.agent, 'story', story, { alsoBlock: false })).body
+      .reportId;
+    const keys = async () => {
+      const m = (await Media.findOne({ 'attachedTo.id': story }))!;
+      return m.variants!.medium!.key;
+    };
+    const key = await keys();
+    const exists = () =>
+      access(path.join(ctx.dir, key)).then(
+        () => true,
+        () => false,
+      );
+    const at = (ms: number) => new Date(START.getTime() + ms);
+    const hour = 3_600_000;
+    const day = 24 * hour;
+
+    // Expired but still under an open report: kept.
+    expect((await runMediaSweep(at(25 * hour), { store: ctx.store })).held).toBe(1);
+    expect(await exists()).toBe(true);
+
+    clock.set(at(26 * hour));
+    expect((await act(admin, id, { contentAction: 'hide' })).status).toBe(200);
+    // Actioned: kept for the retention period.
+    expect((await runMediaSweep(at(30 * day), { store: ctx.store })).held).toBe(1);
+    expect(await exists()).toBe(true);
+    // After it, the sweep removes the file.
+    expect(
+      (await runMediaSweep(at(26 * hour + 181 * day), { store: ctx.store })).expiredStories,
+    ).toBe(1);
+    expect(await exists()).toBe(false);
   });
 
   it('trainers and members cannot use the queue', async () => {

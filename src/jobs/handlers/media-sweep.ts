@@ -6,24 +6,34 @@ export interface MediaSweepResult {
   orphans: number;
   removed: number;
   expiredStories: number;
+  /** Files that are due but kept for an open report or the evidence retention period. */
+  held: number;
 }
 
 /**
  * Deletes files and rows for: uploads never attached to a post or story (older than 24 h),
  * media of removed posts and stories, and story media whose 24 hours are over. Idempotent.
+ * Media under an open report (evidence hold) or inside its retention period (retainUntil) stays.
  */
 export async function runMediaSweep(
   now: Date,
   deps: { store: MediaStore },
 ): Promise<MediaSweepResult> {
   const cutoff = new Date(now.getTime() - ORPHAN_MEDIA_HOURS * 3_600_000);
-  const result: MediaSweepResult = { orphans: 0, removed: 0, expiredStories: 0 };
-  const groups: [keyof MediaSweepResult, Record<string, unknown>][] = [
+  const result: MediaSweepResult = { orphans: 0, removed: 0, expiredStories: 0, held: 0 };
+  const groups: [Exclude<keyof MediaSweepResult, 'held'>, Record<string, unknown>][] = [
     ['orphans', { status: 'pending', createdAt: { $lt: cutoff } }],
     ['removed', { status: 'deleted' }],
     ['expiredStories', { kind: 'story', status: 'attached', expiresAt: { $lte: now } }],
   ];
-  for (const [name, filter] of groups) {
+  const kept = { $or: [{ evidenceHold: true }, { retainUntil: { $gt: now } }] };
+  const free = {
+    evidenceHold: { $ne: true },
+    $or: [{ retainUntil: null }, { retainUntil: { $lte: now } }],
+  };
+  for (const [name, due] of groups) {
+    result.held += await Media.countDocuments({ ...due, ...kept });
+    const filter = { ...due, ...free };
     for (;;) {
       const batch = await Media.find(filter).limit(100).lean();
       if (batch.length === 0) break;

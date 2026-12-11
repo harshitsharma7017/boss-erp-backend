@@ -78,7 +78,7 @@ export async function startWorkers(
     FEED_QUEUE,
     async () => {
       const r = await runMediaSweep(new Date(), { store });
-      if (r.orphans + r.removed + r.expiredStories > 0) logger.info(r, 'media sweep');
+      if (r.orphans + r.removed + r.expiredStories + r.held > 0) logger.info(r, 'media sweep');
     },
     { connection, concurrency: 1, ...prefix },
   );

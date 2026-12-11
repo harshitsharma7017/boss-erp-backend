@@ -67,7 +67,7 @@ describe('runMediaSweep', () => {
     const stale = await mk({ status: 'pending', createdAt: hours(25) });
     const fresh = await mk({ status: 'pending', createdAt: hours(23) });
     const r = await runMediaSweep(now, { store });
-    expect(r).toEqual({ orphans: 1, removed: 0, expiredStories: 0 });
+    expect(r).toEqual({ orphans: 1, removed: 0, expiredStories: 0, held: 0 });
     expect(await Media.findById(stale.row._id)).toBeNull();
     expect(await stale.exists()).toEqual([false, false, false]);
     expect(await Media.findById(fresh.row._id)).not.toBeNull();
@@ -110,6 +110,68 @@ describe('runMediaSweep', () => {
       orphans: 0,
       removed: 0,
       expiredStories: 0,
+      held: 0,
     });
+  });
+
+  it('keeps media under an evidence hold, even for an expired story, and counts it', async () => {
+    const held = await mk({
+      status: 'attached',
+      kind: 'story',
+      expiresAt: new Date(now.getTime() - 1),
+    });
+    await Media.updateOne({ _id: held.row._id }, { evidenceHold: true });
+    const heldOrphan = await mk({ status: 'pending', createdAt: hours(30) });
+    await Media.updateOne({ _id: heldOrphan.row._id }, { evidenceHold: true });
+    const heldDeleted = await mk({ status: 'deleted' });
+    await Media.updateOne({ _id: heldDeleted.row._id }, { evidenceHold: true });
+    const r = await runMediaSweep(now, { store });
+    expect(r).toEqual({ orphans: 0, removed: 0, expiredStories: 0, held: 3 });
+    expect(await held.exists()).toEqual([true, true, true]);
+    expect(await heldOrphan.exists()).toEqual([true, true, true]);
+    expect(await heldDeleted.exists()).toEqual([true, true, true]);
+    // The review frees them: the next sweep removes them.
+    await Media.updateMany({}, { evidenceHold: false });
+    expect(await runMediaSweep(now, { store })).toEqual({
+      orphans: 1,
+      removed: 1,
+      expiredStories: 1,
+      held: 0,
+    });
+    expect(await held.exists()).toEqual([false, false, false]);
+  });
+
+  it('keeps retained media until retainUntil, then removes it', async () => {
+    const day = 86_400_000;
+    const deleted = await mk({ status: 'deleted' });
+    await Media.updateOne({ _id: deleted.row._id }, { retainUntil: new Date(now.getTime() + day) });
+    const expired = await mk({
+      status: 'attached',
+      kind: 'story',
+      expiresAt: new Date(now.getTime() - 1),
+    });
+    await Media.updateOne({ _id: expired.row._id }, { retainUntil: new Date(now.getTime() + day) });
+    expect(await runMediaSweep(now, { store })).toEqual({
+      orphans: 0,
+      removed: 0,
+      expiredStories: 0,
+      held: 2,
+    });
+    expect(await deleted.exists()).toEqual([true, true, true]);
+    const later = new Date(now.getTime() + day);
+    expect(await runMediaSweep(later, { store })).toEqual({
+      orphans: 0,
+      removed: 1,
+      expiredStories: 1,
+      held: 0,
+    });
+    expect(await deleted.exists()).toEqual([false, false, false]);
+    expect(await expired.exists()).toEqual([false, false, false]);
+  });
+
+  it('still removes stale orphans that no report holds', async () => {
+    const orphan = await mk({ status: 'pending', createdAt: hours(30) });
+    expect((await runMediaSweep(now, { store })).orphans).toBe(1);
+    expect(await orphan.exists()).toEqual([false, false, false]);
   });
 });
