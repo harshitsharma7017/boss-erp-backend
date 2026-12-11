@@ -51,6 +51,12 @@ const envSchema = z
     VAPID_SUBJECT: optionalString(),
     /** Secret for the gym check-in QR. Required in production; development and test have a default. */
     SCAN_QR_SECRET: optionalString(),
+    /** Only `local` is built. S3-compatible storage waits for the owner's provider choice (open question 33). */
+    MEDIA_STORE: z.enum(['local']).default('local'),
+    /** Folder for stored images. Relative paths are resolved against the working directory. */
+    MEDIA_DIR: z.string().min(1).default('.media'),
+    /** Base for returned image URLs. Unset = root-relative /media/u (same origin or the Vite proxy). */
+    MEDIA_PUBLIC_URL: optionalString(),
     SCAN_LOCATION_ID: z
       .string()
       .min(1)
@@ -88,6 +94,7 @@ const envSchema = z
     RUN_WORKERS:
       env.RUN_WORKERS ?? (env.NODE_ENV === 'development' && env.REDIS_URL ? 'inline' : 'off'),
     SCAN_QR_SECRET: env.SCAN_QR_SECRET ?? DEV_SCAN_QR_SECRET,
+    mediaPublicBase: (env.MEDIA_PUBLIC_URL ?? '/media/u').replace(/\/+$/, ''),
     pushEnabled: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT),
   }));
 

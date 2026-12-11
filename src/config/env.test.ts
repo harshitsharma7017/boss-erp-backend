@@ -35,3 +35,19 @@ describe('sprint 2 env', () => {
     expect(() => loadEnv({ ...base, SCAN_QR_SECRET: 'short' })).toThrow(/32/);
   });
 });
+
+describe('media env', () => {
+  it('defaults to local disk and a root-relative public base', () => {
+    const env = loadEnv({ ...base, NODE_ENV: 'test' });
+    expect(env.MEDIA_STORE).toBe('local');
+    expect(env.MEDIA_DIR).toBe('.media');
+    expect(env.mediaPublicBase).toBe('/media/u');
+  });
+
+  it('trims trailing slashes from an absolute public base and rejects unknown stores', () => {
+    expect(
+      loadEnv({ ...base, MEDIA_PUBLIC_URL: 'https://cdn.example.in/m/' }).mediaPublicBase,
+    ).toBe('https://cdn.example.in/m');
+    expect(() => loadEnv({ ...base, MEDIA_STORE: 's3' })).toThrow(/MEDIA_STORE/);
+  });
+});
