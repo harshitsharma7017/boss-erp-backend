@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -11,11 +12,13 @@ import { User } from './models/user';
 import { clearBuddy, memberAgent, seedProfile, syncBuddyIndexes } from './test/buddy-helpers';
 import { createTrainer, seedRosterBasics, send } from './test/roster-helpers';
 import {
+  createComment,
   createPost,
   createStory,
   eligibleMember,
   feedApp,
   makeJpeg,
+  reportContent,
   seedChannels,
   uploadImage,
 } from './test/feed-helpers';
@@ -124,6 +127,54 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'get', path: '/api/stories', allowed: ['member'] },
   { method: 'post', path: '/api/stories', allowed: ['member'], body: {} },
   { method: 'delete', path: `/api/stories/${ID}`, allowed: ['member'] },
+  // Sprint 6: comments, story seen, content reports (members only).
+  { method: 'get', path: `/api/posts/${ID}/comments`, allowed: ['member'] },
+  { method: 'get', path: `/api/posts/${ID}/comments/${ID}/replies`, allowed: ['member'] },
+  { method: 'post', path: `/api/posts/${ID}/comments`, allowed: ['member'], body: {} },
+  { method: 'delete', path: `/api/posts/${ID}/comments/${ID}`, allowed: ['member'] },
+  { method: 'post', path: '/api/stories/seen', allowed: ['member'], body: {} },
+  {
+    method: 'post',
+    path: '/api/reports',
+    allowed: ['member'],
+    body: { targetType: 'post', targetId: ID, reason: 'spam', context: 'feed' },
+  },
+  {
+    method: 'post',
+    path: '/api/reports',
+    allowed: ['member'],
+    body: { targetType: 'story', targetId: ID, reason: 'spam', context: 'feed' },
+  },
+  {
+    method: 'post',
+    path: '/api/reports',
+    allowed: ['member'],
+    body: { targetType: 'comment', targetId: ID, reason: 'spam', context: 'feed' },
+  },
+  // Sprint 6: staff community routes (owner and admin only; trainers get 403).
+  { method: 'get', path: '/api/admin/reports?type=content', allowed: ['owner', 'admin'] },
+  { method: 'get', path: '/api/admin/community/posts', allowed: ['owner', 'admin'] },
+  { method: 'get', path: '/api/admin/community/stories', allowed: ['owner', 'admin'] },
+  { method: 'get', path: `/api/admin/posts/${ID}`, allowed: ['owner', 'admin'] },
+  { method: 'get', path: `/api/admin/posts/${ID}/comments`, allowed: ['owner', 'admin'] },
+  { method: 'post', path: `/api/admin/posts/${ID}/hide`, allowed: ['owner', 'admin'], body: {} },
+  { method: 'post', path: `/api/admin/posts/${ID}/unhide`, allowed: ['owner', 'admin'], body: {} },
+  { method: 'delete', path: `/api/admin/posts/${ID}`, allowed: ['owner', 'admin'] },
+  { method: 'post', path: `/api/admin/comments/${ID}/hide`, allowed: ['owner', 'admin'], body: {} },
+  {
+    method: 'post',
+    path: `/api/admin/comments/${ID}/unhide`,
+    allowed: ['owner', 'admin'],
+    body: {},
+  },
+  { method: 'delete', path: `/api/admin/comments/${ID}`, allowed: ['owner', 'admin'] },
+  { method: 'post', path: `/api/admin/stories/${ID}/hide`, allowed: ['owner', 'admin'], body: {} },
+  { method: 'delete', path: `/api/admin/stories/${ID}`, allowed: ['owner', 'admin'] },
+  { method: 'post', path: `/api/admin/feed/${ID}/restrict`, allowed: ['owner', 'admin'] },
+  { method: 'post', path: `/api/admin/feed/${ID}/unrestrict`, allowed: ['owner', 'admin'] },
+  { method: 'post', path: '/api/admin/media/upload', allowed: ['owner', 'admin'] },
+  { method: 'post', path: '/api/admin/posts', allowed: ['owner', 'admin'], body: {} },
+  { method: 'post', path: '/api/admin/stories/challenge', allowed: ['owner', 'admin'], body: {} },
 ];
 
 let app: Express;
@@ -335,6 +386,135 @@ describe('no phone or personal data in any Sprint 5 feed or media response', () 
       for (const [label, body] of bodies) assertNoPersonalData(body, { path: label, extraKeys });
       // The stored file itself carries no GPS or camera tags.
       expect(JSON.stringify(bodies)).not.toContain('IMG_home');
+    } finally {
+      await fa.cleanup();
+    }
+  });
+});
+
+describe('no phone or personal data in any Sprint 6 community response', () => {
+  it('sweeps comments, seen, content reports, moderation and staff authoring with populated data', async () => {
+    await clearBuddy();
+    await seedChannels();
+    const fa = await feedApp();
+    try {
+      const { agent: aarav } = await eligibleMember(fa.app, 'Aarav');
+      const { agent: kabir, user: kabirUser } = await eligibleMember(fa.app, 'Kabir');
+      await createUser('owner');
+      await createUser('admin');
+      const owner = await loginAs(fa.app, 'owner');
+      const admin = await loginAs(fa.app, 'admin');
+      const extraKeys = ['key', 'path', 'filename', 'exif', 'gps'];
+      const NO_BLOCK = { alsoBlock: false }; // a reporter's block would hide the later fixtures
+      const bodies: [string, unknown][] = [];
+      const rec = (label: string, res: { body: unknown }) => bodies.push([label, res.body]);
+
+      const photo = await makeJpeg({ w: 1200, h: 1500, exifGps: true });
+      const up = await uploadImage(aarav, photo, 'post', { filename: 'IMG_home_28.61N.jpg' });
+      const mine = await createPost(aarav, { mediaId: up.body.media.id, caption: 'Mine #fitness' });
+      const other = await createPost(kabir, { caption: 'Leg day #gym' });
+      const postId = mine.body.post.id as string;
+      const otherId = other.body.post.id as string;
+
+      const root = await createComment(kabir, postId, { body: 'Great work' });
+      rec('POST /posts/:id/comments', root);
+      const rootId = root.body.comment.id as string;
+      const reply = await createComment(aarav, postId, { body: 'Thanks', parentId: rootId });
+      rec('POST /posts/:id/comments (reply)', reply);
+      rec('GET /posts/:id/comments', await aarav.get(`/api/posts/${postId}/comments`));
+      rec(
+        'GET /posts/:id/comments/:commentId/replies',
+        await kabir.get(`/api/posts/${postId}/comments/${rootId}/replies`),
+      );
+      rec('GET /notifications (post author)', await aarav.get('/api/notifications'));
+      rec('GET /notifications (comment author)', await kabir.get('/api/notifications'));
+
+      const story = await createStory(kabir, { caption: 'Hi' });
+      rec('POST /stories', story);
+      const seen = await send(aarav, 'post', '/api/stories/seen', {
+        storyIds: [story.body.story.id],
+      });
+      rec('POST /stories/seen', seen);
+      const stories = await aarav.get('/api/stories');
+      rec('GET /stories (seen)', stories);
+
+      rec('POST /reports (post)', await reportContent(kabir, 'post', postId, NO_BLOCK));
+      rec(
+        'POST /reports (story)',
+        await reportContent(aarav, 'story', story.body.story.id, NO_BLOCK),
+      );
+      rec('POST /reports (comment)', await reportContent(aarav, 'comment', rootId, NO_BLOCK));
+
+      const reports = await admin.get('/api/admin/reports?type=content');
+      rec('GET /admin/reports?type=content', reports);
+      rec('GET /admin/reports', await admin.get('/api/admin/reports'));
+      rec('GET /admin/community/posts', await admin.get('/api/admin/community/posts'));
+      rec('GET /admin/posts/:id', await admin.get(`/api/admin/posts/${postId}`));
+      rec('GET /admin/posts/:id/comments', await admin.get(`/api/admin/posts/${postId}/comments`));
+      rec('GET /admin/community/stories', await owner.get('/api/admin/community/stories'));
+
+      const staffUp = await uploadImage(admin, await makeJpeg({ exifGps: true }), 'post', {
+        url: '/api/admin/media/upload',
+        filename: 'IMG_gym_28.61N.jpg',
+      });
+      rec('POST /admin/media/upload', staffUp);
+      rec(
+        'POST /admin/posts',
+        await send(admin, 'post', '/api/admin/posts', {
+          clientId: randomUUID(),
+          mediaId: staffUp.body.media.id,
+          caption: 'Gym closed Sunday',
+          channel: 'general',
+        }),
+      );
+      const challengeUp = await uploadImage(owner, await makeJpeg(), 'story', {
+        url: '/api/admin/media/upload',
+      });
+      rec(
+        'POST /admin/stories/challenge',
+        await send(owner, 'post', '/api/admin/stories/challenge', {
+          clientId: randomUUID(),
+          mediaId: challengeUp.body.media.id,
+          caption: '30 day plank',
+        }),
+      );
+
+      rec(
+        'POST /admin/posts/:id/hide',
+        await send(admin, 'post', `/api/admin/posts/${otherId}/hide`, {}),
+      );
+      rec(
+        'DELETE /admin/comments/:id',
+        await send(admin, 'delete', `/api/admin/comments/${rootId}`, {}),
+      );
+      await send(owner, 'post', `/api/admin/feed/${kabirUser.id}/restrict`);
+      rec('GET /notifications (moderated author)', await kabir.get('/api/notifications'));
+      rec(
+        'GET /admin/community/posts (all statuses)',
+        await owner.get('/api/admin/community/posts'),
+      );
+
+      // Every response was a real, populated one.
+      for (const label of [
+        'POST /posts/:id/comments',
+        'POST /posts/:id/comments (reply)',
+        'POST /reports (post)',
+        'POST /admin/posts',
+        'POST /admin/stories/challenge',
+        'POST /admin/posts/:id/hide',
+        'DELETE /admin/comments/:id',
+      ]) {
+        const status = bodies.find(([l]) => l === label)?.[1] as { error?: unknown } | undefined;
+        expect(status, label).toBeTruthy();
+        expect(status!.error, `${label} failed`).toBeUndefined();
+      }
+      const text = (l: string) => JSON.stringify(bodies.find(([x]) => x === l)![1]);
+      expect(text('GET /notifications (post author)')).toContain('comment_on_post');
+      expect(text('GET /notifications (moderated author)')).toContain('content_moderated');
+      expect((reports.body as { reports: unknown[] }).reports.length).toBe(3);
+      expect(seen.status).toBe(204);
+      for (const [label, body] of bodies) assertNoPersonalData(body, { path: label, extraKeys });
+      expect(JSON.stringify(bodies)).not.toContain('IMG_');
     } finally {
       await fa.cleanup();
     }
