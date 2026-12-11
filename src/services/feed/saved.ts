@@ -4,6 +4,7 @@ import { HttpError } from '../../lib/http-error';
 import { Post } from '../../models/post';
 import { SavedPost } from '../../models/saved-post';
 import { postDtos } from './dto';
+import { reportedIds } from './reported';
 import { hiddenAuthorsFor } from './visibility';
 
 /** Saved posts, newest save first. Removed posts and hidden authors are left out (and never reveal why). */
@@ -15,7 +16,7 @@ export async function loadSavedPage(
 ): Promise<SavedPage> {
   let c = cursor === undefined ? null : decodeCursor(cursor);
   if (cursor !== undefined && !c) throw new HttpError(400, 'Invalid cursor', 'invalid_cursor');
-  const hidden = await hiddenAuthorsFor(meId);
+  const [hidden, reported] = await Promise.all([hiddenAuthorsFor(meId), reportedIds(meId, 'post')]);
   const out: SavedPage['posts'] = [];
   let next: string | null = null;
 
@@ -27,7 +28,7 @@ export async function loadSavedPage(
     const more = rows.length > limit;
     const batch = more ? rows.slice(0, limit) : rows;
     const posts = await Post.find({
-      _id: { $in: batch.map((r) => r.postId) },
+      _id: { $in: batch.map((r) => r.postId).filter((id) => !reported.has(String(id))) },
       status: 'published',
       authorId: { $nin: [...hidden] },
     }).lean();

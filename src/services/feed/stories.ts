@@ -8,6 +8,7 @@ import { Story } from '../../models/story';
 import { StoryView } from '../../models/story-view';
 import { claimMedia, embedMedia } from './attach';
 import { loadAuthors, storyDto } from './dto';
+import { reportedIds } from './reported';
 import { hiddenAuthorsFor } from './visibility';
 
 const HOUR_MS = 3_600_000;
@@ -17,11 +18,15 @@ export async function loadStories(
   now: Date,
   mediaBase: string,
 ): Promise<StoriesResponse> {
-  const hidden = await hiddenAuthorsFor(meId);
+  const [hidden, reported] = await Promise.all([
+    hiddenAuthorsFor(meId),
+    reportedIds(meId, 'story'),
+  ]);
   const rows = await Story.find({
     status: 'published',
     expiresAt: { $gt: now },
     authorId: { $nin: [...hidden] },
+    _id: { $nin: [...reported] },
   }).lean();
   const views = await StoryView.find(
     { viewerId: meId, storyId: { $in: rows.map((r) => r._id) } },
@@ -108,10 +113,13 @@ export async function createStory(
 export async function markStoriesSeen(meId: string, ids: string[], now: Date): Promise<void> {
   const valid = [...new Set(ids.filter((id) => /^[0-9a-f]{24}$/i.test(id)))];
   if (valid.length === 0) return;
-  const hidden = await hiddenAuthorsFor(meId);
+  const [hidden, reported] = await Promise.all([
+    hiddenAuthorsFor(meId),
+    reportedIds(meId, 'story'),
+  ]);
   const visible = await Story.find(
     {
-      _id: { $in: valid },
+      _id: { $in: valid.filter((id) => !reported.has(id)) },
       status: 'published',
       expiresAt: { $gt: now },
       authorId: { $nin: [...hidden] },

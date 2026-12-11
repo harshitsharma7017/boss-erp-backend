@@ -1,6 +1,11 @@
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import type { Comment as CommentDto, CommentsPage, CreateComment } from '../../contract';
-import { canDeleteComment, commentRecipients, resolveParent } from '../../domain/feed/comments';
+import {
+  canDeleteComment,
+  commentRecipients,
+  resolveParent,
+  visibleThread,
+} from '../../domain/feed/comments';
 import {
   COMMENTS_PER_HOUR,
   COMMENTS_PER_MINUTE,
@@ -17,6 +22,7 @@ import { Post } from '../../models/post';
 import { User } from '../../models/user';
 import { loadAuthors } from './dto';
 import { loadVisiblePost } from './posts';
+import { reportedIds } from './reported';
 import { hiddenAuthorsFor } from './visibility';
 
 const notFound = () => new HttpError(404, 'Comment not found', 'comment_not_found');
@@ -103,9 +109,18 @@ export async function listComments(
   q: { cursor?: string | undefined; limit?: number | undefined },
 ): Promise<CommentsPage> {
   const post = await postOr404(meId, postId);
-  const hidden = await hiddenAuthorsFor(meId);
+  const [hidden, reported] = await Promise.all([
+    hiddenAuthorsFor(meId),
+    reportedIds(meId, 'comment'),
+  ]);
   const { rows, nextCursor } = await page(
-    { postId: post._id, parentId: null, status: 'published', authorId: { $nin: [...hidden] } },
+    {
+      postId: post._id,
+      parentId: null,
+      status: 'published',
+      authorId: { $nin: [...hidden] },
+      _id: { $nin: [...reported] },
+    },
     q.cursor,
     q.limit ?? COMMENT_PAGE_SIZE,
   );
@@ -116,6 +131,7 @@ export async function listComments(
         parentId: { $in: rows.map((r) => r._id) },
         status: 'published',
         authorId: { $nin: [...hidden].map((id) => new mongoose.Types.ObjectId(id)) },
+        _id: { $nin: [...reported].map((id) => new mongoose.Types.ObjectId(id)) },
       },
     },
     { $group: { _id: '$parentId', n: { $sum: 1 } } },
@@ -142,11 +158,25 @@ export async function listReplies(
     status: 'published',
   }).lean();
   if (!root) throw notFound();
-  const hidden = await hiddenAuthorsFor(meId);
-  // A reply under a hidden person's comment makes no sense alone: the thread is gone.
-  if (hidden.has(String(root.authorId))) throw notFound();
+  const [hidden, reported] = await Promise.all([
+    hiddenAuthorsFor(meId),
+    reportedIds(meId, 'comment'),
+  ]);
+  // A reply under a hidden person's (or a reported) comment makes no sense alone: the thread is gone.
+  const thread = visibleThread(
+    [{ id: commentId, authorId: String(root.authorId), parentId: null }],
+    hidden,
+    reported,
+  );
+  if (thread.length === 0) throw notFound();
   const { rows, nextCursor } = await page(
-    { postId: post._id, parentId: root._id, status: 'published', authorId: { $nin: [...hidden] } },
+    {
+      postId: post._id,
+      parentId: root._id,
+      status: 'published',
+      authorId: { $nin: [...hidden] },
+      _id: { $nin: [...reported] },
+    },
     q.cursor,
     q.limit ?? COMMENT_PAGE_SIZE,
   );
@@ -206,7 +236,10 @@ export async function createComment(
   let parent = null;
   if (input.parentId !== undefined) {
     const found = isId(input.parentId) ? await Comment.findById(input.parentId).lean() : null;
-    const hidden = await hiddenAuthorsFor(me.id);
+    const [hidden, reported] = await Promise.all([
+      hiddenAuthorsFor(me.id),
+      reportedIds(me.id, 'comment'),
+    ]);
     const result = resolveParent(
       found && {
         id: String(found._id),
@@ -220,7 +253,8 @@ export async function createComment(
     if (
       !found ||
       (!result.ok && result.code === 'comment_not_found') ||
-      hidden.has(String(found.authorId))
+      hidden.has(String(found.authorId)) ||
+      reported.has(String(found._id))
     ) {
       throw notFound();
     }

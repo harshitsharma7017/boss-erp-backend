@@ -6,6 +6,7 @@ import { HttpError } from '../../lib/http-error';
 import { Channel } from '../../models/channel';
 import { Post } from '../../models/post';
 import { postDtos } from './dto';
+import { reportedIds } from './reported';
 import { hiddenAuthorsFor } from './visibility';
 
 export interface FeedParams {
@@ -37,8 +38,9 @@ export async function loadFeedPage(
     if (!tag) throw new HttpError(400, 'Invalid tag', 'validation_error');
     filter.tags = tag;
   }
-  const hidden = await hiddenAuthorsFor(meId);
+  const [hidden, reported] = await Promise.all([hiddenAuthorsFor(meId), reportedIds(meId, 'post')]);
   filter.authorId = { $nin: [...hidden] };
+  filter._id = { $nin: [...reported] };
 
   const rows = await Post.find(filter)
     .sort({ createdAt: -1, _id: -1 })
@@ -54,12 +56,12 @@ export async function loadFeedPage(
   };
 }
 
-/** Published post visible to this member, or null. Missing, removed and hidden-author all look the same. */
+/** Published post visible to this member, or null. Missing, removed, hidden-author and reported-by-me all look the same. */
 export async function loadVisiblePost(meId: string, id: string) {
   if (!/^[0-9a-f]{24}$/i.test(id)) return null;
   const post = await Post.findOne({ _id: id, status: 'published' }).lean();
   if (!post) return null;
-  const hidden = await hiddenAuthorsFor(meId);
-  if (hidden.has(String(post.authorId))) return null;
+  const [hidden, reported] = await Promise.all([hiddenAuthorsFor(meId), reportedIds(meId, 'post')]);
+  if (hidden.has(String(post.authorId)) || reported.has(String(post._id))) return null;
   return post;
 }
