@@ -6,6 +6,7 @@ import {
   createPostSchema,
   createStorySchema,
   storiesResponseSchema,
+  storiesSeenSchema,
   storyResponseSchema,
   feedMeSchema,
   feedPageSchema,
@@ -25,7 +26,7 @@ import { Post } from '../models/post';
 import { setLike, setSaved } from '../services/feed/likes';
 import { loadSavedPage } from '../services/feed/saved';
 import { writeLimit } from '../services/feed/write-limit';
-import { createStory, loadStories } from '../services/feed/stories';
+import { createStory, loadStories, markStoriesSeen } from '../services/feed/stories';
 import { storyDto } from '../services/feed/dto';
 import { Story } from '../models/story';
 import { createPost } from '../services/feed/create-post';
@@ -158,6 +159,11 @@ export function feedRouters(ctx: AppContext, writes: RequestHandler) {
   stories.use(...guard, eligible);
   stories.get('/', async (req, res) => {
     res.json(storiesResponseSchema.parse(await loadStories(req.user!.id, ctx.clock(), base)));
+  });
+  stories.post('/seen', likeSave, async (req, res) => {
+    const { storyIds } = storiesSeenSchema.parse(req.body);
+    await markStoriesSeen(req.user!.id, storyIds, ctx.clock());
+    res.status(204).end();
   });
   stories.post('/', writes, async (req, res) => {
     const raw = typeof req.body?.caption === 'string' ? req.body.caption : '';

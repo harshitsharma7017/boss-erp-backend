@@ -115,7 +115,7 @@ interface StoryRow {
   expiresAt: Date;
 }
 
-export function storyDto(s: StoryRow, meId: string, mediaBase: string): Story {
+export function storyDto(s: StoryRow, meId: string, mediaBase: string, seen = false): Story {
   return {
     id: String(s._id),
     media: embeddedMediaDto(s.media, mediaBase),
@@ -124,7 +124,7 @@ export function storyDto(s: StoryRow, meId: string, mediaBase: string): Story {
     expiresAt: s.expiresAt.toISOString(),
     isChallenge: s.isChallenge,
     mine: String(s.authorId) === meId,
-    seen: false,
+    seen,
   };
 }
 

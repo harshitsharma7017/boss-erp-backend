@@ -5,6 +5,7 @@ import { groupStories } from '../../domain/feed/stories';
 import { HttpError } from '../../lib/http-error';
 import { Media } from '../../models/media';
 import { Story } from '../../models/story';
+import { StoryView } from '../../models/story-view';
 import { claimMedia, embedMedia } from './attach';
 import { loadAuthors, storyDto } from './dto';
 import { hiddenAuthorsFor } from './visibility';
@@ -22,10 +23,16 @@ export async function loadStories(
     expiresAt: { $gt: now },
     authorId: { $nin: [...hidden] },
   }).lean();
+  const views = await StoryView.find(
+    { viewerId: meId, storyId: { $in: rows.map((r) => r._id) } },
+    { storyId: 1 },
+  ).lean();
+  const seen = new Set(views.map((v) => String(v.storyId)));
   const groups = groupStories(
     rows.map((r) => ({ ...r, id: String(r._id), authorId: String(r.authorId) })),
     meId,
     now,
+    seen,
   );
   const authors = await loadAuthors(groups.map((g) => g.authorId));
   return {
@@ -36,8 +43,8 @@ export async function loadStories(
         {
           author,
           isChallenge: g.isChallenge,
-          allSeen: false,
-          stories: g.stories.map((s) => storyDto(s, meId, mediaBase)),
+          allSeen: g.allSeen,
+          stories: g.stories.map((s) => storyDto(s, meId, mediaBase, seen.has(s.id))),
         },
       ];
     }),
@@ -95,4 +102,31 @@ export async function createStory(
   } finally {
     await session.endSession();
   }
+}
+
+/** Marks stories seen for this viewer. Stories they cannot see are ignored without a word. */
+export async function markStoriesSeen(meId: string, ids: string[], now: Date): Promise<void> {
+  const valid = [...new Set(ids.filter((id) => /^[0-9a-f]{24}$/i.test(id)))];
+  if (valid.length === 0) return;
+  const hidden = await hiddenAuthorsFor(meId);
+  const visible = await Story.find(
+    {
+      _id: { $in: valid },
+      status: 'published',
+      expiresAt: { $gt: now },
+      authorId: { $nin: [...hidden] },
+    },
+    { expiresAt: 1 },
+  ).lean();
+  if (visible.length === 0) return;
+  await StoryView.bulkWrite(
+    visible.map((s) => ({
+      updateOne: {
+        filter: { storyId: s._id, viewerId: meId },
+        update: { $setOnInsert: { seenAt: now, expiresAt: s.expiresAt } },
+        upsert: true,
+      },
+    })),
+    { ordered: false },
+  );
 }
