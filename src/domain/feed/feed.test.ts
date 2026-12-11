@@ -10,6 +10,7 @@ import {
   likeTransition,
   normalizeTag,
   validateCaption,
+  validateText,
 } from './index';
 
 const adult = new Date('1995-06-15T00:00:00Z');
@@ -73,6 +74,28 @@ describe('validateCaption', () => {
     for (const bad of ['call 9876543210', 'me@x.com', 'see https://x.io', 'wa.me/123']) {
       expect(validateCaption(bad, 500)).toEqual({ ok: false, code: 'caption_contact_info' });
     }
+  });
+});
+
+describe('validateText', () => {
+  it('rejects empty text unless allowed, with the chosen prefix', () => {
+    expect(validateText('   ', 500, { allowEmpty: false, code: 'comment' })).toEqual({
+      ok: false,
+      code: 'comment_empty',
+    });
+    expect(validateText('   ', 500, { allowEmpty: true, code: 'caption' })).toEqual({
+      ok: true,
+      text: '',
+    });
+  });
+  it('limits length and filters contact info for comments', () => {
+    const o = { allowEmpty: false, code: 'comment' } as const;
+    expect(validateText('x'.repeat(501), 500, o)).toEqual({ ok: false, code: 'comment_too_long' });
+    expect(validateText('call 9876543210', 500, o)).toEqual({
+      ok: false,
+      code: 'comment_contact_info',
+    });
+    expect(validateText(' nice one ', 500, o)).toEqual({ ok: true, text: 'nice one' });
   });
 });
 
@@ -141,6 +164,26 @@ describe('groupStories', () => {
     const mk = (e: Date) => ({ ...s('1', 'a', 5), expiresAt: e });
     expect(groupStories([mk(new Date(exp.getTime() + 1))], 'me', exp)).toHaveLength(1);
     expect(groupStories([mk(exp)], 'me', exp)).toHaveLength(0);
+  });
+  it('puts seen groups after unseen ones; the pinned challenge and mine stay first', () => {
+    const groups = groupStories(
+      [
+        s('1', 'a', 5),
+        s('2', 'b', 50),
+        s('3', 'me', 600),
+        s('4', 'owner', 900, { isChallenge: true, pinned: true }),
+        s('5', 'c', 1),
+      ],
+      'me',
+      now,
+      new Set(['1', '4', '3']),
+    );
+    expect(groups.map((g) => g.authorId)).toEqual(['owner', 'me', 'c', 'b', 'a']);
+    expect(groups.map((g) => g.allSeen)).toEqual([true, true, false, false, true]);
+  });
+  it('only marks a group seen when every story is seen', () => {
+    const groups = groupStories([s('1', 'a', 5), s('2', 'a', 4)], 'me', now, new Set(['1']));
+    expect(groups[0]?.allSeen).toBe(false);
   });
   it('is stable on equal timestamps', () => {
     const groups = groupStories([s('1', 'b', 5), s('2', 'a', 5)], 'me', now);

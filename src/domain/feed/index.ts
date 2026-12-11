@@ -6,3 +6,5 @@ export * from './cursor';
 export * from './visibility';
 export * from './stories';
 export * from './like';
+export * from './comments';
+export * from './moderation';

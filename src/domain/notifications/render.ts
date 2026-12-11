@@ -3,6 +3,8 @@ import type {
   BookingReminderPayload,
   BuddyInvitePayload,
   BuddyMatchPayload,
+  CommentOnPostPayload,
+  ContentModeratedPayload,
   RequestDecisionPayload,
   ShiftChangedPayload,
 } from '../../contract';
@@ -98,6 +100,27 @@ export function renderPushText(type: string, payload: unknown): PushText {
       body: `With ${p.firstName} at ${formatSlot12h(p.startTime)}.`,
       url: '/member/book',
       tag: `booking-${p.bookingId}-${p.kind}`,
+    };
+  }
+  if (type === 'comment_on_post') {
+    const p = payload as CommentOnPostPayload;
+    return {
+      title: 'New comment',
+      body:
+        p.kind === 'reply'
+          ? `${p.firstName} replied to your comment`
+          : `${p.firstName} commented on your post`,
+      url: `/member/feed/posts/${p.postId}?comments=1&focus=${p.commentId}`,
+      tag: `comment-${p.postId}`,
+    };
+  }
+  if (type === 'content_moderated') {
+    const p = payload as ContentModeratedPayload;
+    return {
+      title: 'Content removed',
+      body: `Your ${p.targetType} was removed for breaking the community guidelines`,
+      url: '/member/feed',
+      tag: `moderated-${p.targetId}`,
     };
   }
   return { title: 'BOSS Fitness', body: 'You have a new notification.', url: '/', tag: type };
