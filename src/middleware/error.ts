@@ -18,7 +18,9 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     return;
   }
   if (err instanceof HttpError) {
-    res.status(err.status).json({ error: { code: err.code ?? 'error', message: err.message } });
+    res
+      .status(err.status)
+      .json({ error: { code: err.code ?? 'error', message: err.message, ...err.details } });
     return;
   }
   const bodyParseError = (err as { type?: string } | null)?.type === 'entity.parse.failed';
