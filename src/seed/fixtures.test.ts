@@ -99,7 +99,9 @@ describe('buddy and feed fixtures', () => {
     expect(f.posts).toHaveLength(120);
     expect(f.stories).toHaveLength(10);
     expect(f.stories.filter((s) => s.isChallenge)).toHaveLength(1);
-    expect(f.reports).toHaveLength(2);
+    expect(f.reports).toHaveLength(3);
+    expect(f.comments).toHaveLength(30);
+    expect(f.staffPosts).toHaveLength(1);
   });
 
   it('channels have slugs and order; captions carry real tags, never #number', () => {
@@ -114,7 +116,6 @@ describe('buddy and feed fixtures', () => {
       expect(p.caption).not.toMatch(/#\d/);
       expect(p.tags).toEqual(extractTags(p.caption));
       expect(p.tags.length).toBeGreaterThan(0);
-      expect(p.commentCount).toBe(0);
     }
   });
 
@@ -126,6 +127,59 @@ describe('buddy and feed fixtures', () => {
       expect(new Set(likes.map((l) => String(l.userId))).size).toBe(likes.length);
     }
     expect(f.posts.some((p) => p.likeCount === 5)).toBe(true);
+  });
+
+  it('comment counts are derived from published comments; replies attach to roots only', () => {
+    for (const p of f.posts) {
+      const mine = f.comments.filter((c) => c.postId.equals(p._id));
+      expect(mine).toHaveLength(p.commentCount);
+    }
+    expect(f.posts.reduce((a, p) => a + p.commentCount, 0)).toBe(30);
+    const roots = f.comments.filter((c) => c.parentId === null);
+    expect(roots).toHaveLength(20);
+    for (const c of f.comments.filter((x) => x.parentId)) {
+      const root = roots.find((r) => r._id.equals(c.parentId!))!;
+      expect(root.postId.equals(c.postId)).toBe(true);
+      expect(c.authorId.equals(root.authorId)).toBe(false);
+    }
+    for (const r of roots) {
+      expect(r.replyCount).toBe(f.comments.filter((c) => r._id.equals(c.parentId ?? '')).length);
+    }
+    for (const c of f.comments) {
+      const post = f.posts.find((p) => p._id.equals(c.postId))!;
+      expect(c.authorId.equals(post.authorId) && c.parentId === null).toBe(false);
+      expect(c.body.length).toBeLessThanOrEqual(500);
+    }
+  });
+
+  it('no comment sits between Rohan and Ishaan; Rohan has one on a post Ishaan can see', () => {
+    const [rohan, ishaan] = [byKey('rohan')._id, byKey('ishaan')._id];
+    for (const c of f.comments) {
+      const post = f.posts.find((p) => p._id.equals(c.postId))!;
+      const pair = [c.authorId, post.authorId];
+      expect(pair.some((x) => x.equals(rohan)) && pair.some((x) => x.equals(ishaan))).toBe(false);
+    }
+    const rc = f.comments.find((c) => c.authorId.equals(rohan))!;
+    const post = f.posts.find((p) => p._id.equals(rc.postId))!;
+    expect(post.authorId.equals(ishaan) || post.authorId.equals(rohan)).toBe(false);
+  });
+
+  it('reports carry snapshots: 2 post reports and 1 comment report', () => {
+    expect(f.reports.map((r) => r.targetType)).toEqual(['post', 'post', 'comment']);
+    for (const r of f.reports) {
+      expect(r.status).toBe('open');
+      expect(r.snapshot.text.length).toBeGreaterThan(0);
+    }
+    const c = f.comments.find((x) => x.authorId.equals(f.reports[2]!.snapshot.authorId))!;
+    expect(f.reports[2]!.targetId.equals(c._id)).toBe(true);
+    expect(f.reports[2]!.snapshot.postId!.equals(c.postId)).toBe(true);
+  });
+
+  it('the staff post is the owner in General', () => {
+    const p = f.staffPosts[0]!;
+    expect(p.authorRole).toBe('owner');
+    expect(p.authorId.equals(byKey('owner')._id)).toBe(true);
+    expect(p.channelId.equals(f.channels[0]!._id)).toBe(true);
   });
 
   it('women-only profiles belong to female members', () => {
@@ -190,7 +244,8 @@ describe('buddy and feed fixtures', () => {
       );
     const payload = JSON.parse(
       JSON.stringify({
-        posts: f.posts,
+        posts: [...f.posts, ...f.staffPosts],
+        comments: f.comments,
         stories: f.stories,
         reports: f.reports,
         postLikes: f.postLikes,

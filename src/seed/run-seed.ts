@@ -105,6 +105,16 @@ export async function runSeed(
     const { mediaSeed: _s, ...rest } = p;
     posts.push({ ...rest, updatedAt: p.createdAt, media: [embed(mediaId, img)] });
   }
+  const staffPosts = [];
+  for (const [i, p] of f.staffPosts.entries()) {
+    const img = await copyVariants(store, base[p.mediaSeed]!, `post/seed/staff-${i + 1}`);
+    const mediaId = oid(KIND.media, ++n);
+    mediaRows.push(
+      mediaRow(mediaId, p.authorId, 'post', p.clientId, img, p.createdAt, p._id, null),
+    );
+    const { mediaSeed: _s, ...rest } = p;
+    staffPosts.push({ ...rest, updatedAt: p.createdAt, media: [embed(mediaId, img)] });
+  }
   const stories = [];
   for (const [i, s] of f.stories.entries()) {
     const img = await copyVariants(store, base[s.mediaSeed]!, `story/seed/${i + 1}`);
@@ -118,10 +128,25 @@ export async function runSeed(
   for (const img of base) await deleteVariants(store, img);
 
   await Media.insertMany(mediaRows);
-  await Post.insertMany(posts);
+  await Post.insertMany([...posts, ...staffPosts]);
+  await Comment.insertMany(f.comments);
   await PostLike.insertMany(f.postLikes);
   await Story.insertMany(stories);
-  await Report.insertMany(f.reports);
+  // Reports carry the snapshot POST /reports takes; reported photos are held as evidence.
+  const embedded = new Map<string, unknown>(
+    [...posts, ...staffPosts].map((p) => [String(p._id), p.media[0]]),
+  );
+  await Report.insertMany(
+    f.reports.map(({ mediaPostId, snapshot, ...r }) => ({
+      ...r,
+      snapshot: { ...snapshot, media: mediaPostId ? embedded.get(String(mediaPostId)) : null },
+    })),
+  );
+  const heldPosts = f.reports.flatMap((r) => (r.mediaPostId ? [r.mediaPostId] : []));
+  await Media.updateMany(
+    { 'attachedTo.type': 'post', 'attachedTo.id': { $in: heldPosts } },
+    { $set: { evidenceHold: true } },
+  );
   return f;
 }
 

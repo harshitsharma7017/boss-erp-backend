@@ -1,10 +1,22 @@
 import { BLOCKS, BUDDY_PROFILES } from './buddy';
-import { CHANNELS, buildPostLikes, buildPosts, buildReports, buildStories } from './feed';
+import {
+  CHANNELS,
+  buildComments,
+  buildPostLikes,
+  buildPosts,
+  buildReports,
+  buildStaffPosts,
+  buildStories,
+  commentCounts,
+} from './feed';
 import { COVER_RULES, SETTINGS, SHIFT_TYPES, buildRosterEntries } from './roster';
 import { USERS } from './users';
 
 export function buildFixtures(now: Date = new Date()) {
-  const posts = buildPosts(now);
+  const base = buildPosts(now);
+  const comments = buildComments(base, now);
+  const counts = commentCounts(comments);
+  const posts = base.map((p) => ({ ...p, commentCount: counts.get(String(p._id)) ?? 0 }));
   return {
     users: USERS,
     shiftTypes: SHIFT_TYPES,
@@ -15,9 +27,11 @@ export function buildFixtures(now: Date = new Date()) {
     blocks: BLOCKS,
     channels: CHANNELS,
     posts,
+    staffPosts: buildStaffPosts(now),
+    comments,
     postLikes: buildPostLikes(posts),
     stories: buildStories(now),
-    reports: buildReports(now),
+    reports: buildReports(now, posts, comments),
   };
 }
 export type Fixtures = ReturnType<typeof buildFixtures>;

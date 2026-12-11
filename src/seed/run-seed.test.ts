@@ -3,7 +3,10 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app';
 import sharp from 'sharp';
+import { Comment } from '../models/comment';
+import { Media } from '../models/media';
 import { Post } from '../models/post';
+import { Report } from '../models/report';
 import { PostLike } from '../models/post-like';
 import { Story } from '../models/story';
 import { User } from '../models/user';
@@ -40,11 +43,12 @@ describe('runSeed', () => {
     expect(idx.some((i) => i.unique && JSON.stringify(i.key) === '{"trainerId":1,"date":1}')).toBe(
       true,
     );
-    expect(await db.collection('posts').countDocuments()).toBe(120);
+    expect(await db.collection('posts').countDocuments()).toBe(121);
     expect(await db.collection('stories').countDocuments()).toBe(10);
-    expect(await db.collection('reports').countDocuments()).toBe(2);
+    expect(await db.collection('reports').countDocuments()).toBe(3);
+    expect(await db.collection('comments').countDocuments()).toBe(30);
     expect(await db.collection('channels').countDocuments()).toBe(4);
-    expect(await db.collection('media').countDocuments()).toBe(130);
+    expect(await db.collection('media').countDocuments()).toBe(131);
     expect(await db.collection('postLikes').countDocuments()).toBeGreaterThan(100);
     expect(await User.findOne({ role: 'owner' })).toMatchObject({ firstName: 'Boss' });
   });
@@ -73,7 +77,7 @@ describe('runSeed', () => {
     }
     expect(m.variants!.thumb!.key).not.toBe(m.variants!.full!.key);
     const keys = new Set((await Post.find({}).lean()).map((p) => p.media[0]!.variants!.full!.key));
-    expect(keys.size).toBe(120);
+    expect(keys.size).toBe(121);
     const likes = await PostLike.countDocuments();
     const sum = (await Post.find({}).lean()).reduce((a, p) => a + p.likeCount, 0);
     expect(likes).toBe(sum);
@@ -82,5 +86,26 @@ describe('runSeed', () => {
     expect(story.pinned).toBe(true);
     const indexes = await Story.collection.indexes();
     expect(indexes.some((i) => i.expireAfterSeconds === 0)).toBe(true);
+  });
+
+  it('seeds derived comment counts, report snapshots with held evidence, and the staff post', async () => {
+    await runSeed(store);
+    const posts = await Post.find({}).lean();
+    for (const p of posts) {
+      expect(await Comment.countDocuments({ postId: p._id, status: 'published' })).toBe(
+        p.commentCount,
+      );
+    }
+    const reports = await Report.find({}).sort({ _id: 1 }).lean();
+    expect(reports.map((r) => r.targetType)).toEqual(['post', 'post', 'comment']);
+    for (const r of reports.slice(0, 2)) {
+      expect(r.snapshot?.media?.variants?.full?.key).toBeTruthy();
+      const held = await Media.findOne({ 'attachedTo.id': r.targetId }).lean();
+      expect(held?.evidenceHold).toBe(true);
+    }
+    expect(reports[2]!.snapshot?.postId).toBeTruthy();
+    expect(await Media.countDocuments({ evidenceHold: true })).toBe(2);
+    const staff = await Post.findOne({ authorRole: 'owner' }).lean();
+    expect(staff?.media).toHaveLength(1);
   });
 });

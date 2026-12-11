@@ -82,12 +82,12 @@ describe('GET /api/feed/me', () => {
 });
 
 describe('GET /api/feed', () => {
-  it('walks all 120 seeded posts in 12 pages with no gaps or duplicates, newest first', async () => {
+  it('walks all 121 seeded posts (120 member, 1 staff) in 13 pages with no gaps or duplicates, newest first', async () => {
     const a = await seedAgent('aarav');
     const { all, pages } = await walk(a);
-    expect(pages).toBe(12);
-    expect(all).toHaveLength(120);
-    expect(new Set(all.map((p) => p.id)).size).toBe(120);
+    expect(pages).toBe(13);
+    expect(all).toHaveLength(121);
+    expect(new Set(all.map((p) => p.id)).size).toBe(121);
     for (let i = 1; i < all.length; i++) {
       expect(all[i - 1]!.createdAt >= all[i]!.createdAt).toBe(true);
     }
@@ -107,7 +107,7 @@ describe('GET /api/feed', () => {
       })),
     );
     const { all } = await walk(a, 'limit=7');
-    expect(new Set(all.map((p) => p.id)).size).toBe(145);
+    expect(new Set(all.map((p) => p.id)).size).toBe(146);
     await Post.deleteMany({ createdAt: same });
   });
 
@@ -154,8 +154,8 @@ describe('GET /api/feed', () => {
     const ishaanSees = (await walk(ishaan)).all;
     expect(rohanSees.some((p) => p.author.firstName === 'Ishaan')).toBe(false);
     expect(ishaanSees.some((p) => p.author.firstName === 'Rohan')).toBe(false);
-    expect(rohanSees).toHaveLength(100);
-    expect(ishaanSees).toHaveLength(100);
+    expect(rohanSees).toHaveLength(101);
+    expect(ishaanSees).toHaveLength(101);
     // direct fetch gives the same generic 404 as a missing post
     const rohanPost = oid(KIND.post, 5).toString(); // index 4 -> Rohan
     const ishaanPost = oid(KIND.post, 6).toString();
