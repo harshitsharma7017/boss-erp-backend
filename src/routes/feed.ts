@@ -6,7 +6,10 @@ import {
   feedMeSchema,
   feedPageSchema,
   feedQuerySchema,
+  likeStateSchema,
   postResponseSchema,
+  saveStateSchema,
+  savedPageSchema,
 } from '../contract';
 import type { AppContext } from '../context';
 import { validateCaption } from '../domain/feed/caption';
@@ -15,6 +18,9 @@ import { HttpError } from '../lib/http-error';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { Media } from '../models/media';
 import { Post } from '../models/post';
+import { setLike, setSaved } from '../services/feed/likes';
+import { loadSavedPage } from '../services/feed/saved';
+import { writeLimit } from '../services/feed/write-limit';
 import { createPost } from '../services/feed/create-post';
 import { loadChannels, postDtos } from '../services/feed/dto';
 import { feedEligibilityFor, requireFeedEligible } from '../services/feed/eligible';
@@ -25,6 +31,7 @@ export function feedRouters(ctx: AppContext, writes: RequestHandler) {
   const base = ctx.env.mediaPublicBase;
   const guard = [requireAuth(ctx.env), requireRole('member')] as const;
   const eligible = requireFeedEligible(ctx);
+  const likeSave = writeLimit(120); // likes and saves have their own, higher limit
 
   const feed = Router();
   feed.use(...guard);
@@ -101,6 +108,23 @@ export function feedRouters(ctx: AppContext, writes: RequestHandler) {
     res.status(204).end();
   });
 
+  const visibleOr404 = async (userId: string, id: string) => {
+    const row = await loadVisiblePost(userId, id);
+    if (!row) throw new HttpError(404, 'Post not found', 'post_not_found');
+    return String(row._id);
+  };
+  for (const want of [true, false]) {
+    const method = want ? 'post' : 'delete';
+    posts[method]('/:id/like', likeSave, async (req, res) => {
+      const id = await visibleOr404(req.user!.id, String(req.params.id));
+      res.json(likeStateSchema.parse(await setLike(req.user!.id, id, want, ctx.clock())));
+    });
+    posts[method]('/:id/save', likeSave, async (req, res) => {
+      const id = await visibleOr404(req.user!.id, String(req.params.id));
+      res.json(saveStateSchema.parse(await setSaved(req.user!.id, id, want, ctx.clock())));
+    });
+  }
+
   posts.get('/:id', async (req, res) => {
     const row = await loadVisiblePost(req.user!.id, String(req.params.id));
     const [post] = row ? await postDtos([row], req.user!.id, base) : [];
@@ -108,5 +132,14 @@ export function feedRouters(ctx: AppContext, writes: RequestHandler) {
     res.json(postResponseSchema.parse({ post }));
   });
 
-  return { feed, posts };
+  const saved = Router();
+  saved.use(...guard, eligible);
+  saved.get('/', async (req, res) => {
+    const q = feedQuerySchema.pick({ cursor: true, limit: true }).parse(req.query);
+    res.json(
+      savedPageSchema.parse(await loadSavedPage(req.user!.id, q.cursor, q.limit ?? 10, base)),
+    );
+  });
+
+  return { feed, posts, saved };
 }

@@ -107,6 +107,7 @@ export function createApp({
   const community = feedRouters(ctx, feedWrites);
   api.use('/feed', community.feed);
   api.use('/posts', community.posts);
+  api.use('/saved', community.saved);
   if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));
   app.use('/api', api);
 
