@@ -1,5 +1,5 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
-import { ROLES } from '../contract';
+import { CONTENT_STATUSES, ROLES } from '../contract';
 import { embeddedMediaSchema } from './embedded-media';
 
 const storySchema = new Schema(
@@ -10,7 +10,11 @@ const storySchema = new Schema(
     caption: { type: String, default: '', maxlength: 140 },
     isChallenge: { type: Boolean, default: false, required: true },
     pinned: { type: Boolean, default: false, required: true },
-    status: { type: String, enum: ['published', 'removed'], default: 'published', required: true },
+    status: { type: String, enum: CONTENT_STATUSES, default: 'published', required: true },
+    hiddenBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    hiddenAt: { type: Date, default: null },
+    deletedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    deletedAt: { type: Date, default: null },
     clientId: { type: String },
     createdAt: { type: Date, default: Date.now, required: true },
     expiresAt: { type: Date, required: true },

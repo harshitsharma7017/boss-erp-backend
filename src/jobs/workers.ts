@@ -5,7 +5,7 @@ import { createPushChannel } from '../services/push-channel';
 import { handlePushJob } from './handlers/push';
 import { runBuddySweep } from './handlers/buddy-sweep';
 import { runMediaSweep } from './handlers/media-sweep';
-import { LocalDiskMediaStore } from '../services/media/local-store';
+import { createMediaStore } from '../services/media/factory';
 import { runMissedSweep } from './handlers/missed-sweep';
 import { Notifier } from '../services/notifier';
 import { BullJobQueue, NOTIFICATIONS_QUEUE, createRedis } from './queue';
@@ -30,6 +30,7 @@ export async function startWorkers(
     | 'VAPID_PUBLIC_KEY'
     | 'VAPID_PRIVATE_KEY'
     | 'VAPID_SUBJECT'
+    | 'MEDIA_STORE'
     | 'MEDIA_DIR'
     | 'mediaPublicBase'
   >,
@@ -72,7 +73,7 @@ export async function startWorkers(
     },
     { connection, concurrency: 1, ...prefix },
   );
-  const store = new LocalDiskMediaStore(env.MEDIA_DIR, env.mediaPublicBase);
+  const store = createMediaStore(env);
   const feed = new Worker(
     FEED_QUEUE,
     async () => {

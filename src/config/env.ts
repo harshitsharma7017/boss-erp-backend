@@ -20,7 +20,6 @@ const envSchema = z
       .min(10)
       .optional()
       .or(z.literal('').transform(() => undefined)),
-    MEDIA_BASE_URL: z.string().url().default('http://localhost:4000/media/seed'),
     /** Comma-separated CORS allowlist of web origins (scheme + host + port, no path). */
     WEB_ORIGINS: z
       .string()

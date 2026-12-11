@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url';
 import express, { type Express } from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
@@ -11,6 +10,7 @@ import { markPushSkipped } from './jobs/handlers/push';
 import { NoopJobQueue, type JobQueue } from './jobs/queue';
 import { Notifier } from './services/notifier';
 import { LocalDiskMediaStore } from './services/media/local-store';
+import { createMediaStore } from './services/media/factory';
 import type { MediaStore } from './services/media/store';
 import { writeLimit } from './services/feed/write-limit';
 import { feedRouters } from './routes/feed';
@@ -50,7 +50,7 @@ export function createApp({
   logger = createLogger(env),
   queue = new NoopJobQueue(logger, markPushSkipped),
   clock = () => new Date(),
-  store = new LocalDiskMediaStore(env.MEDIA_DIR, env.mediaPublicBase),
+  store = createMediaStore(env),
 }: AppDeps): Express {
   const ctx: AppContext = {
     env,
@@ -64,13 +64,6 @@ export function createApp({
   app.disable('x-powered-by');
   app.use(pinoHttp({ logger }));
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-  // Placeholder images for the seeded feed; development and test only.
-  if (env.NODE_ENV !== 'production') {
-    app.use(
-      '/media/seed',
-      express.static(fileURLToPath(new URL('../seed-media', import.meta.url))),
-    );
-  }
   // Cross-origin web app: only allowlisted origins get CORS headers (with credentials).
   app.use(
     cors({

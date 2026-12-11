@@ -19,6 +19,8 @@ import { RosterEntry } from '../models/roster-entry';
 import { SavedPost } from '../models/saved-post';
 import { Settings } from '../models/settings';
 import { ShiftType } from '../models/shift-type';
+import { Comment } from '../models/comment';
+import { StoryView } from '../models/story-view';
 import { Story } from '../models/story';
 import { User } from '../models/user';
 import type { ProcessedImage } from '../services/media/process-image';
@@ -76,6 +78,8 @@ export async function runSeed(
     SavedPost.syncIndexes(),
     Story.syncIndexes(),
     Report.syncIndexes(),
+    Comment.syncIndexes(),
+    StoryView.syncIndexes(),
   ]);
   const passwordHash = await hashPassword(password); // one shared dev password for every user
   await User.insertMany(f.users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));

@@ -63,17 +63,16 @@ npm run dev               # API on http://localhost:4000
 
 See `.env.example`. Validated with zod in `src/config/env.ts`.
 
-| Variable         | Purpose                                                                       |
-| ---------------- | ----------------------------------------------------------------------------- |
-| `NODE_ENV`       | `development`, `test` or `production`                                         |
-| `PORT`           | API port, default 4000                                                        |
-| `MONGODB_URI`    | Mongo connection string (replica set)                                         |
-| `JWT_SECRET`     | At least 32 characters                                                        |
-| `SEED_PASSWORD`  | Password for every seeded user (`npm run seed` only; seed refuses production) |
-| `MEDIA_BASE_URL` | Where seeded feed images are served from                                      |
-| `WEB_ORIGINS`    | Comma-separated CORS allowlist of web origins (credentials allowed)           |
-| `COOKIE_DOMAIN`  | Optional parent domain for the session and CSRF cookies, e.g. `.example.in`   |
-| `COOKIE_SECURE`  | `true` or `false`; default true in production, false otherwise                |
+| Variable        | Purpose                                                                       |
+| --------------- | ----------------------------------------------------------------------------- |
+| `NODE_ENV`      | `development`, `test` or `production`                                         |
+| `PORT`          | API port, default 4000                                                        |
+| `MONGODB_URI`   | Mongo connection string (replica set)                                         |
+| `JWT_SECRET`    | At least 32 characters                                                        |
+| `SEED_PASSWORD` | Password for every seeded user (`npm run seed` only; seed refuses production) |
+| `WEB_ORIGINS`   | Comma-separated CORS allowlist of web origins (credentials allowed)           |
+| `COOKIE_DOMAIN` | Optional parent domain for the session and CSRF cookies, e.g. `.example.in`   |
+| `COOKIE_SECURE` | `true` or `false`; default true in production, false otherwise                |
 
 ## Working with the frontend
 

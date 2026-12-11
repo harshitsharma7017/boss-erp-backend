@@ -83,13 +83,4 @@ describe('runSeed', () => {
     const indexes = await Story.collection.indexes();
     expect(indexes.some((i) => i.expireAfterSeconds === 0)).toBe(true);
   });
-
-  it('serves seed images outside production', async () => {
-    const app = createApp({ env: testEnv() });
-    const res = await request(app).get('/media/seed/seed-01.svg');
-    expect(res.status).toBe(200);
-    expect(res.headers['content-type']).toMatch(/svg/);
-    const prod = createApp({ env: testEnv({ NODE_ENV: 'production' }) });
-    expect((await request(prod).get('/media/seed/seed-01.svg')).status).toBe(404);
-  });
 });

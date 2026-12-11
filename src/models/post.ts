@@ -1,9 +1,8 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
-import { ROLES } from '../contract';
+import { CONTENT_STATUSES, ROLES } from '../contract';
 import { embeddedMediaSchema } from './embedded-media';
 
-/** Sprint 6 adds `hidden` and `deleted`. */
-export const POST_STATUSES = ['published', 'removed'] as const;
+export const POST_STATUSES = CONTENT_STATUSES;
 
 const postSchema = new Schema(
   {
@@ -18,6 +17,10 @@ const postSchema = new Schema(
     commentCount: { type: Number, default: 0, min: 0, required: true },
     clientId: { type: String },
     removedAt: { type: Date, default: null },
+    hiddenBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    hiddenAt: { type: Date, default: null },
+    deletedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    deletedAt: { type: Date, default: null },
     createdAt: { type: Date, default: Date.now, required: true },
     updatedAt: { type: Date, default: Date.now, required: true },
   },

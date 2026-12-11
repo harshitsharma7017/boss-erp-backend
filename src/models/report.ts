@@ -1,17 +1,41 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
-import { REPORT_CONTEXTS, REPORT_REASONS, REPORT_STATUSES } from '../contract';
+import {
+  REPORT_ACTIONS,
+  REPORT_CONTEXTS,
+  REPORT_REASONS,
+  REPORT_STATUSES,
+  REPORT_TARGET_TYPES,
+  ROLES,
+} from '../contract';
+import { embeddedMediaSchema } from './embedded-media';
 
-/** Shares the `reports` collection with the seeded post reports (Sprint 6 feed). */
+/** What was reported, copied when the report is filed so it survives edits, deletes and story expiry. */
+const snapshotSchema = new Schema(
+  {
+    authorId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    authorRole: { type: String, enum: ROLES, required: true },
+    postId: { type: Schema.Types.ObjectId, default: null },
+    text: { type: String, default: '' },
+    media: { type: embeddedMediaSchema, default: null },
+    contentCreatedAt: { type: Date, required: true },
+    expiresAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
+/** Reports of members and of feed content (post, story, comment). */
 const reportSchema = new Schema(
   {
     reporterId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    targetType: { type: String, enum: ['member', 'post'], required: true },
+    targetType: { type: String, enum: REPORT_TARGET_TYPES, required: true },
     targetId: { type: Schema.Types.ObjectId, required: true },
     reason: { type: String, enum: REPORT_REASONS, required: true },
     note: { type: String, default: null },
     context: { type: String, enum: REPORT_CONTEXTS, default: null },
     status: { type: String, enum: REPORT_STATUSES, default: 'open', required: true },
-    action: { type: String, enum: ['none', 'buddy_restricted'], default: null },
+    action: { type: String, enum: REPORT_ACTIONS, default: null },
+    actions: { type: [{ type: String, enum: REPORT_ACTIONS }], default: [] },
+    snapshot: { type: snapshotSchema, default: null },
     reviewedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     reviewedAt: { type: Date, default: null },
     reviewNote: { type: String, default: null },
@@ -25,6 +49,7 @@ reportSchema.index(
 );
 reportSchema.index({ reporterId: 1, createdAt: -1 });
 reportSchema.index({ status: 1, createdAt: 1 });
+reportSchema.index({ targetType: 1, targetId: 1, status: 1 });
 
 export const Report = model('Report', reportSchema);
 

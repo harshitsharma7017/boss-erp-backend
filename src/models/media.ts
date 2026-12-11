@@ -36,6 +36,10 @@ const mediaSchema = new Schema(
       default: null,
     },
     expiresAt: { type: Date, default: null },
+    /** Set while an open report needs the files; the sweep skips held media. */
+    evidenceHold: { type: Boolean, default: false, required: true },
+    /** Moderated or actioned media is kept until this date; null means normal cleanup. */
+    retainUntil: { type: Date, default: null },
     createdAt: { type: Date, default: Date.now, required: true },
   },
   { collection: 'media', versionKey: false },
@@ -44,6 +48,7 @@ mediaSchema.index({ ownerId: 1, clientId: 1 }, { unique: true });
 mediaSchema.index({ status: 1, createdAt: 1 });
 mediaSchema.index({ kind: 1, expiresAt: 1 });
 mediaSchema.index({ ownerId: 1, createdAt: -1 });
+mediaSchema.index({ evidenceHold: 1, retainUntil: 1 });
 
 export const Media = model('Media', mediaSchema);
 export type MediaDoc = InferSchemaType<typeof mediaSchema> & { id: string };
