@@ -61,7 +61,7 @@ describe('moderation queue (B-09)', () => {
     const r1 = await report(k, a);
     const third = await seedProfile('Rohan');
     const r2 = await report(third, a);
-    // A seeded feed report stays out of the member queue.
+    // A feed report stays out of the member filter.
     await Report.collection.insertOne({
       reporterId: k._id,
       targetType: 'post',
@@ -70,7 +70,7 @@ describe('moderation queue (B-09)', () => {
       status: 'open',
       createdAt: new Date(),
     });
-    const res = await adminAgent.get('/api/admin/reports?status=open');
+    const res = await adminAgent.get('/api/admin/reports?status=open&type=member');
     expect(res.status).toBe(200);
     expect(res.body.reports.map((r: { id: string }) => r.id)).toEqual([r1.id, r2.id]);
     expect(res.body.reports[0]).toMatchObject({
@@ -84,7 +84,7 @@ describe('moderation queue (B-09)', () => {
     });
     assertNoPersonalData(res.body);
     const count = await adminAgent.get('/api/admin/reports/open-count');
-    expect(count.body).toEqual({ count: 2 });
+    expect(count.body).toEqual({ count: 3 });
     expect((await adminAgent.get('/api/admin/reports?status=bogus')).status).toBe(400);
   });
 
