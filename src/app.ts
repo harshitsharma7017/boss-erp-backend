@@ -20,6 +20,7 @@ import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { attendanceRouter } from './routes/attendance';
 import { authRouter } from './routes/auth';
+import { adminCommunityRouter } from './routes/admin-community';
 import { adminSafetyRouter } from './routes/admin-safety';
 import { blocksRouter } from './routes/blocks';
 import { buddyRouter } from './routes/buddy';
@@ -95,6 +96,7 @@ export function createApp({
   api.use('/blocks', blocksRouter(ctx));
   api.use('/reports', reportsRouter(ctx));
   api.use('/admin', adminSafetyRouter(ctx));
+  api.use('/admin', adminCommunityRouter(ctx));
   const feedWrites = writeLimit(60); // uploads, posts and stories count together
   api.use('/media', mediaRouter(ctx, feedWrites));
   const community = feedRouters(ctx, feedWrites);
