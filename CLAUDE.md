@@ -26,6 +26,7 @@ Rules:
   (`brew services start|stop mongodb/brew/mongodb-community@8.0`). Do not also run `npm run dev:db`:
   it uses the same port. Tests use an in-memory MongoDB and never touch it.
 - `npm run dev:db` in-process MongoDB 8.0 replica set on :27017 (data in .dev-db), for machines without the local install
+- Community media: `MEDIA_STORE` (only `local`), `MEDIA_DIR` (default `.media`, git-ignored), `MEDIA_PUBLIC_URL` (default `/media/u`). Files are not in MongoDB backups; back up `MEDIA_DIR`. `npm run job:media-sweep` runs the 15-minute cleanup once. Never point a test or e2e run at the dev `.media`.
 - `npm run seed` resets the dev database and inserts the QA data (logins like owner@boss.local, password from `SEED_PASSWORD`)
 - `npm run dev` API on :4000 (reads `.env`)
 - `npm run lint`, `format:check`, `typecheck`, `test`, `build` are the CI gates
