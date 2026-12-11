@@ -10,6 +10,10 @@ import type { AppContext } from './context';
 import { markPushSkipped } from './jobs/handlers/push';
 import { NoopJobQueue, type JobQueue } from './jobs/queue';
 import { Notifier } from './services/notifier';
+import { LocalDiskMediaStore } from './services/media/local-store';
+import type { MediaStore } from './services/media/store';
+import { writeLimit } from './services/feed/write-limit';
+import { mediaFilesRouter, mediaRouter } from './routes/media';
 import { createLogger } from './lib/logger';
 import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/error';
@@ -36,6 +40,8 @@ export interface AppDeps {
   queue?: JobQueue;
   /** Current time. Injected in code only so tests can control it. */
   clock?: () => Date;
+  /** Photo storage. Injected in code only; defaults to local disk. */
+  store?: MediaStore;
 }
 
 export function createApp({
@@ -43,8 +49,16 @@ export function createApp({
   logger = createLogger(env),
   queue = new NoopJobQueue(logger, markPushSkipped),
   clock = () => new Date(),
+  store = new LocalDiskMediaStore(env.MEDIA_DIR, env.mediaPublicBase),
 }: AppDeps): Express {
-  const ctx: AppContext = { env, logger, queue, notifier: new Notifier(queue, logger), clock };
+  const ctx: AppContext = {
+    env,
+    logger,
+    queue,
+    notifier: new Notifier(queue, logger),
+    clock,
+    store,
+  };
   const app = express();
   app.disable('x-powered-by');
   app.use(pinoHttp({ logger }));
@@ -67,6 +81,9 @@ export function createApp({
   );
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
+  if (env.MEDIA_STORE === 'local' && store instanceof LocalDiskMediaStore) {
+    app.use('/media/u', mediaFilesRouter(env, store.rootDir));
+  }
 
   const api = express.Router();
   api.use(csrfProtection);
@@ -84,6 +101,8 @@ export function createApp({
   api.use('/blocks', blocksRouter(ctx));
   api.use('/reports', reportsRouter(ctx));
   api.use('/admin', adminSafetyRouter(ctx));
+  const feedWrites = writeLimit(60); // uploads, posts and stories count together
+  api.use('/media', mediaRouter(ctx, feedWrites));
   if (env.NODE_ENV === 'test') api.use('/_rbac', rbacProbeRouter(env));
   app.use('/api', api);
 

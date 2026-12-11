@@ -21,6 +21,7 @@ export async function makeJpeg(
     exifGps?: boolean;
     orientation?: number;
     noise?: boolean;
+    quality?: number;
   } = {},
 ): Promise<Buffer> {
   const w = opts.w ?? 800;
@@ -46,7 +47,7 @@ export async function makeJpeg(
     });
   }
   if (opts.orientation) img = img.withMetadata({ orientation: opts.orientation });
-  return img.jpeg({ quality: 90 }).toBuffer();
+  return img.jpeg({ quality: opts.quality ?? 90 }).toBuffer();
 }
 
 export const makePng = (w = 600, h = 600) =>

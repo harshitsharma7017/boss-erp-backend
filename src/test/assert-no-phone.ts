@@ -35,15 +35,20 @@ const EMAIL_LIKE = /[^\s@"]+@[^\s@"]+\.[a-z]{2,}/i;
 
 /**
  * assertNoPhone plus forbidden personal keys (email, lastName, dateOfBirth, dob, age, gender,
- * passwordHash) and email-like values. `allowKeys` lists exceptions, e.g. the caller's own gender.
+ * passwordHash) and email-like values. `allowKeys` lists exceptions, e.g. the caller's own gender;
+ * `extraKeys` adds more forbidden keys (feed and media use exif, gps, filename, key, path ...).
  */
 export function assertNoPersonalData(
   body: unknown,
-  opts: { allowKeys?: string[]; path?: string } = {},
+  opts: { allowKeys?: string[]; extraKeys?: string[]; path?: string } = {},
 ): void {
   const path = opts.path ?? 'body';
   assertNoPhone(body, path);
   const allow = new Set((opts.allowKeys ?? []).map((k) => k.toLowerCase()));
+  const forbidden = new Set([
+    ...PERSONAL_KEYS,
+    ...(opts.extraKeys ?? []).map((k) => k.toLowerCase()),
+  ]);
   const walk = (value: unknown, at: string): void => {
     if (typeof value === 'string') {
       expect(EMAIL_LIKE.test(value), `email-like value at ${at}: ${value}`).toBe(false);
@@ -52,7 +57,7 @@ export function assertNoPersonalData(
     } else if (value && typeof value === 'object') {
       for (const [key, v] of Object.entries(value)) {
         const k = key.toLowerCase();
-        expect(!PERSONAL_KEYS.has(k) || allow.has(k), `personal key at ${at}.${key}`).toBe(true);
+        expect(!forbidden.has(k) || allow.has(k), `personal key at ${at}.${key}`).toBe(true);
         walk(v, `${at}.${key}`);
       }
     }

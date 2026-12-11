@@ -45,4 +45,15 @@ describe('assertNoPersonalData', () => {
   it('does not mistake message or language for age', () => {
     expect(() => assertNoPersonalData({ message: 'x', language: 'en' })).not.toThrow();
   });
+  it('extraKeys adds forbidden keys such as exif and gps', () => {
+    for (const key of ['exif', 'GPS', 'filename', 'key']) {
+      expect(() =>
+        assertNoPersonalData(
+          { media: [{ [key]: 'x' }] },
+          { extraKeys: ['exif', 'gps', 'filename', 'key'] },
+        ),
+      ).toThrow();
+    }
+    expect(() => assertNoPersonalData({ exif: 'x' })).not.toThrow();
+  });
 });
