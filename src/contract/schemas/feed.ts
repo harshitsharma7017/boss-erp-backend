@@ -187,6 +187,8 @@ export const adminPostSchema = postSchema.extend({
   removedAt: z.string().nullable(),
   moderatedBy: publicUserSchema.nullable(),
   openReports: z.number().int(),
+  /** ISO time the author's Community access was paused, or null. No other personal data. */
+  authorFeedRestrictedAt: z.string().nullable(),
 });
 export type AdminPost = z.infer<typeof adminPostSchema>;
 export const adminPostsPageSchema = z.object({

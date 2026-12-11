@@ -26,6 +26,8 @@ export const memberDetailsSchema = z.object({
   womenOnlyVerified: z.boolean(),
   buddyRestricted: z.boolean(),
   buddyOptedIn: z.boolean(),
+  /** ISO time the member's Community access was paused, or null. */
+  feedRestrictedAt: z.string().nullable(),
 });
 export type MemberDetails = z.infer<typeof memberDetailsSchema>;
 

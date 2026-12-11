@@ -49,6 +49,7 @@ function toListItem(
             womenOnlyVerified: !!u.womenOnlyVerifiedAt,
             buddyRestricted: !!u.buddyRestrictedAt,
             buddyOptedIn: optedIn,
+            feedRestrictedAt: u.feedRestrictedAt ? u.feedRestrictedAt.toISOString() : null,
           }
         : null,
   });

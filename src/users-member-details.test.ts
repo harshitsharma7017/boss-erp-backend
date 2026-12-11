@@ -41,11 +41,21 @@ describe('member details (staff)', () => {
       womenOnlyVerified: false,
       buddyRestricted: false,
       buddyOptedIn: false,
+      feedRestrictedAt: null,
     });
     const beta = res.body.users.find((u: { firstName: string }) => u.firstName === 'Beta');
     expect(beta.memberDetails.buddyOptedIn).toBe(true);
     const trainer = res.body.users.find((u: { role: string }) => u.role === 'trainer');
     expect(trainer.memberDetails).toBeNull();
+  });
+
+  it('exposes feedRestrictedAt as an ISO string once paused', async () => {
+    const m = await createMember('Asha', { gender: null, dob: null });
+    const at = new Date('2026-12-01T10:00:00.000Z');
+    await User.updateOne({ _id: m.id }, { $set: { feedRestrictedAt: at } });
+    const res = await admin.get('/api/users');
+    const row = res.body.users.find((u: { id: string }) => u.id === m.id);
+    expect(row.memberDetails.feedRestrictedAt).toBe(at.toISOString());
   });
 
   it('PATCH updates gender and DOB, audits field names only', async () => {

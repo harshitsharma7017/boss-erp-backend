@@ -80,6 +80,7 @@ describe('staff community reads', () => {
       status: 'removed',
       author: { firstName: 'Aarav', role: 'member' },
       openReports: 0,
+      authorFeedRestrictedAt: null,
     });
     assertNoPersonalData(all.body, { extraKeys: ['key', 'path', 'filename'] });
 
@@ -95,6 +96,14 @@ describe('staff community reads', () => {
       'invalid_cursor',
     );
     expect((await admin.get('/api/admin/community/posts?status=bogus')).status).toBe(400);
+  });
+
+  it('shows when the author was paused, as an ISO time only', async () => {
+    const { aarav, admin, post } = await setup();
+    await User.updateOne({ _id: aarav.user._id }, { feedRestrictedAt: START });
+    const res = await admin.get(`/api/admin/posts/${post}`);
+    expect(res.body.post.authorFeedRestrictedAt).toBe(START.toISOString());
+    assertNoPersonalData(res.body, { extraKeys: ['key', 'path', 'filename'] });
   });
 
   it('ignores member blocks and shows a post in any status by id', async () => {

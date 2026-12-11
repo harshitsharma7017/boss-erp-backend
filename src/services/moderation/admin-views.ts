@@ -1,6 +1,7 @@
 import type { Types } from 'mongoose';
 import type { AdminComment, AdminPost, AdminStory, PublicUser } from '../../contract';
 import { Report } from '../../models/report';
+import { User } from '../../models/user';
 import { loadAuthors, postDtos, storyDto } from '../feed/dto';
 
 /** Open report counts for content of one type, keyed by target id. */
@@ -54,6 +55,14 @@ export async function adminPostDtos(
   const staff = await loadAuthors(
     rows.flatMap((r) => [r.hiddenBy, r.deletedBy]).filter((x) => !!x) as Types.ObjectId[],
   );
+  const restricted = new Map(
+    (
+      await User.find(
+        { _id: { $in: rows.map((r) => r.authorId) }, feedRestrictedAt: { $ne: null } },
+        { feedRestrictedAt: 1 },
+      ).lean()
+    ).map((u) => [String(u._id), u.feedRestrictedAt]),
+  );
   return posts.map((p) => {
     const r = byId.get(p.id)!;
     const by = r.deletedBy ?? r.hiddenBy;
@@ -65,6 +74,7 @@ export async function adminPostDtos(
       removedAt: iso(r.removedAt),
       moderatedBy: by ? (staff.get(String(by)) ?? null) : null,
       openReports: counts.get(p.id) ?? 0,
+      authorFeedRestrictedAt: iso(restricted.get(String(r.authorId))),
     };
   });
 }
