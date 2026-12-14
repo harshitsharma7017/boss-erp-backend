@@ -1,0 +1,77 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`estimate JSON schema > is stable (snapshot) 1`] = `
+{
+  "properties": {
+    "items": {
+      "items": {
+        "properties": {
+          "carbsG": {
+            "type": "number",
+          },
+          "confidence": {
+            "enum": [
+              "high",
+              "medium",
+              "low",
+            ],
+            "type": "string",
+          },
+          "fatG": {
+            "type": "number",
+          },
+          "fromLabel": {
+            "type": "boolean",
+          },
+          "grams": {
+            "type": "number",
+          },
+          "kcal": {
+            "type": "number",
+          },
+          "name": {
+            "type": "string",
+          },
+          "portion": {
+            "type": "string",
+          },
+          "proteinG": {
+            "type": "number",
+          },
+        },
+        "required": [
+          "name",
+          "portion",
+          "grams",
+          "kcal",
+          "proteinG",
+          "carbsG",
+          "fatG",
+          "confidence",
+          "fromLabel",
+        ],
+        "type": "object",
+      },
+      "maxItems": 15,
+      "type": "array",
+    },
+    "note": {
+      "type": "string",
+    },
+    "verdict": {
+      "enum": [
+        "food",
+        "not_food",
+        "unreadable",
+      ],
+      "type": "string",
+    },
+  },
+  "required": [
+    "verdict",
+    "items",
+    "note",
+  ],
+  "type": "object",
+}
+`;

@@ -8,6 +8,8 @@ import type { Env } from './config/env';
 import type { AppContext } from './context';
 import { markPushSkipped } from './jobs/handlers/push';
 import { NoopJobQueue, type JobQueue } from './jobs/queue';
+import { createNutritionAi } from './services/diet/ai/factory';
+import type { NutritionAi } from './services/diet/ai/types';
 import { Notifier } from './services/notifier';
 import { LocalDiskMediaStore } from './services/media/local-store';
 import { createMediaStore } from './services/media/factory';
@@ -49,6 +51,8 @@ export interface AppDeps {
   clock?: () => Date;
   /** Photo storage. Injected in code only; defaults to local disk. */
   store?: MediaStore;
+  /** Photo meal estimates. Injected in code only; defaults from the environment (tests inject a fake). */
+  nutritionAi?: NutritionAi;
 }
 
 export function createApp({
@@ -57,6 +61,7 @@ export function createApp({
   queue = new NoopJobQueue(logger, markPushSkipped),
   clock = () => new Date(),
   store = createMediaStore(env),
+  nutritionAi = createNutritionAi(env, logger),
 }: AppDeps): Express {
   const ctx: AppContext = {
     env,
@@ -65,6 +70,7 @@ export function createApp({
     notifier: new Notifier(queue, logger),
     clock,
     store,
+    nutritionAi,
   };
   const app = express();
   app.disable('x-powered-by');
