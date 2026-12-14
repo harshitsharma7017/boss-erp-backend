@@ -15,6 +15,8 @@ export const sessionUserSchema = publicUserSchema.extend({
   email: z.string(),
   /** Their own contact number; null until they add one. Never in buddy or feed shapes. */
   phone: z.string().nullable(),
+  /** Their own profile photo (512 px WebP under /media/u), or null for initials. */
+  avatarUrl: z.string().nullable(),
 });
 export type SelfUser = z.infer<typeof sessionUserSchema>;
 

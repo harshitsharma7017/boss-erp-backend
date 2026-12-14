@@ -14,6 +14,7 @@ import { createMediaStore } from './services/media/factory';
 import type { MediaStore } from './services/media/store';
 import { writeLimit } from './services/feed/write-limit';
 import { feedRouters } from './routes/feed';
+import { avatarRouter } from './routes/avatar';
 import { mediaFilesRouter, mediaRouter } from './routes/media';
 import { createLogger } from './lib/logger';
 import { csrfProtection } from './middleware/csrf';
@@ -88,6 +89,8 @@ export function createApp({
   api.use(csrfProtection);
   api.use(healthRouter);
   api.use('/auth', authRouter(env));
+  // Own profile photo; before /users, whose router is owner/admin only.
+  api.use('/users/me/avatar', avatarRouter(ctx, writeLimit(10)));
   api.use('/users', usersRouter(ctx));
   api.use('/shift-types', shiftTypesRouter(ctx));
   api.use('/settings', settingsRouter(env));

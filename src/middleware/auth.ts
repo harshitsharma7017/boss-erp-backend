@@ -12,6 +12,7 @@ export interface AuthUser {
   firstName: string;
   email: string;
   phone: string | null;
+  avatarMediaId: string | null;
   mustChangePassword: boolean;
 }
 
@@ -51,6 +52,7 @@ export function requireAuth(
       firstName: user.firstName,
       email: user.email,
       phone: user.phone ?? null,
+      avatarMediaId: user.avatarMediaId ? String(user.avatarMediaId) : null,
       mustChangePassword: user.mustChangePassword,
     };
     next();

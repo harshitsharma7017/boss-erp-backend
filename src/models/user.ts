@@ -30,6 +30,8 @@ const userSchema = new Schema(
     feedRestrictedBy: { type: Schema.Types.ObjectId, default: null },
     // Members: leave the gym ranking (own rank hidden, not counted for others).
     rankingOptOut: { type: Boolean, default: false, required: true },
+    // Profile photo: a Media row of kind 'avatar'. Null means initials.
+    avatarMediaId: { type: Schema.Types.ObjectId, ref: 'Media', default: null },
     status: { type: String, enum: USER_STATUSES, default: 'active', required: true },
   },
   {

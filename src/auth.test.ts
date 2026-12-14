@@ -46,6 +46,7 @@ describe('login and session cookie', () => {
         firstName: 'Asha',
         email: 'member@boss.test',
         phone: '+919000000004',
+        avatarUrl: null,
         role: 'member',
       },
       mustChangePassword: false,
@@ -126,6 +127,7 @@ describe('/me and logout', () => {
     const res = await agent.get('/api/auth/me');
     expect(res.status).toBe(200);
     expect(Object.keys(res.body.user).sort()).toEqual([
+      'avatarUrl',
       'email',
       'firstName',
       'id',

@@ -19,6 +19,7 @@ import { SESSION_COOKIE, sessionCookieOptions, signSession } from '../lib/sessio
 import { requireAuth } from '../middleware/auth';
 import { CSRF_COOKIE, csrfCookieOptions, setCsrfCookie } from '../middleware/csrf';
 import { User } from '../models/user';
+import { avatarUrlFor } from '../services/profile/avatar';
 
 export const LOGIN_MAX_ATTEMPTS = 10;
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -28,12 +29,14 @@ interface SessionUser {
   firstName: string;
   email: string;
   phone?: string | null;
+  avatarMediaId?: unknown;
   role: 'owner' | 'admin' | 'trainer' | 'member';
   tokenVersion: number;
   mustChangePassword: boolean;
 }
 
 async function startSession(env: Env, res: Response, user: SessionUser) {
+  const avatarUrl = await avatarUrlFor(user.avatarMediaId as string | null, env.mediaPublicBase);
   const token = await signSession(env, user);
   res.cookie(SESSION_COOKIE, token, sessionCookieOptions(env));
   return authSessionSchema.parse({
@@ -42,6 +45,7 @@ async function startSession(env: Env, res: Response, user: SessionUser) {
       firstName: user.firstName,
       email: user.email,
       phone: user.phone ?? null,
+      avatarUrl,
       role: user.role,
     },
     mustChangePassword: user.mustChangePassword,
@@ -95,10 +99,14 @@ export function authRouter(env: Env): Router {
     res.json({ csrfToken });
   });
 
-  router.get('/me', requireAuth(env, { allowPasswordChange: true }), (req, res) => {
-    const { id, firstName, email, phone, role, mustChangePassword } = req.user!;
+  router.get('/me', requireAuth(env, { allowPasswordChange: true }), async (req, res) => {
+    const { id, firstName, email, phone, role, mustChangePassword, avatarMediaId } = req.user!;
+    const avatarUrl = await avatarUrlFor(avatarMediaId, env.mediaPublicBase);
     res.json(
-      authSessionSchema.parse({ user: { id, firstName, email, phone, role }, mustChangePassword }),
+      authSessionSchema.parse({
+        user: { id, firstName, email, phone, avatarUrl, role },
+        mustChangePassword,
+      }),
     );
   });
 
@@ -128,9 +136,10 @@ export function authRouter(env: Env): Router {
       after: { phone: mask(phone) },
     });
     const { id, firstName, email, role, mustChangePassword } = user;
+    const avatarUrl = await avatarUrlFor(user.avatarMediaId, env.mediaPublicBase);
     res.json(
       authSessionSchema.parse({
-        user: { id, firstName, email, phone, role },
+        user: { id, firstName, email, phone, avatarUrl, role },
         mustChangePassword,
       }),
     );
