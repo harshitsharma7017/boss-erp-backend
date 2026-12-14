@@ -1,15 +1,25 @@
 import { Router } from 'express';
-import { memberPreferencesSchema, updateMemberPreferencesSchema } from '../contract';
+import {
+  memberDashboardSchema,
+  memberPreferencesSchema,
+  updateMemberPreferencesSchema,
+} from '../contract';
 import type { AppContext } from '../context';
 import { audit } from '../lib/audit';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { User } from '../models/user';
+import { memberDashboard } from '../services/dashboard';
 import { writeLimit } from '../services/feed/write-limit';
 
 /** The signed-in member's own settings and Home data. Mounted at /members. */
-export function membersRouter({ env }: AppContext): Router {
+export function membersRouter({ env, clock }: AppContext): Router {
   const router = Router();
   router.use(requireAuth(env), requireRole('member'));
+
+  router.get('/me/dashboard', async (req, res) => {
+    const data = await memberDashboard(req.user!.id, clock(), env.mediaPublicBase);
+    res.json(memberDashboardSchema.parse(data));
+  });
 
   router.get('/me/preferences', async (req, res) => {
     const me = await User.findById(req.user!.id, { rankingOptOut: 1 }).lean();
