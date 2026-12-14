@@ -6,6 +6,7 @@ import { addDays } from './domain/roster-rules';
 import { CheckIn } from './models/check-in';
 import { CheckInStats } from './models/check-in-stats';
 import { GymEventModel } from './models/event';
+import { MealLog } from './models/meal-log';
 import { Story } from './models/story';
 import { User } from './models/user';
 import { assertNoPersonalData } from './test/assert-no-phone';
@@ -14,6 +15,7 @@ import { createMember, memberAgent } from './test/buddy-helpers';
 import { seedCheckIns, syncCheckInIndexes } from './test/checkin-helpers';
 import { feedApp, makeJpeg, uploadImage } from './test/feed-helpers';
 import { closeTestDb, connectTestDb } from './test/helpers';
+import { seedMeals } from './test/diet-helpers';
 import { send } from './test/roster-helpers';
 
 type Agent = ReturnType<typeof request.agent>;
@@ -60,6 +62,8 @@ beforeEach(async () => {
   await CheckInStats.deleteMany({});
   await GymEventModel.deleteMany({});
   await Story.deleteMany({});
+  await MealLog.deleteMany({});
+  await User.updateOne({ firstName: 'Aarav' }, { nutritionGoals: null });
 });
 
 describe('GET /api/members/me/dashboard', () => {
@@ -76,7 +80,59 @@ describe('GET /api/members/me/dashboard', () => {
       },
       rank: { status: 'unranked', rank: null, rankedCount: null, visits: 0, windowDays: 30 },
       events: [],
+      nutrition: {
+        date: TODAY,
+        totals: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 },
+        goals: {
+          kcal: 2000,
+          proteinG: 120,
+          carbsG: 225,
+          fatG: 67,
+          isDefault: true,
+          macroKcal: 1983,
+        },
+        remaining: { kcal: 2000, proteinG: 120, carbsG: 225, fatG: 67 },
+        mealsLogged: 0,
+      },
       community: { eligible: true, reason: null, challenge: null },
+    });
+  });
+
+  it('Diet-09: nutrition is today (IST) saved meals against the goals, and equals the Diet day', async () => {
+    const kabirId = (await User.findOne({ firstName: 'Kabir' }))!.id;
+    await MealLog.deleteMany({});
+    await seedMeals(aaravId, [
+      { kcal: 270, slot: 'breakfast' },
+      { kcal: 730, slot: 'lunch' },
+      { kcal: 900, status: 'draft', source: 'ai', draftExpiresAt: new Date(now.getTime() + 1e6) },
+      { kcal: 620, date: addDays(TODAY, -1), slot: 'dinner' },
+    ]);
+    await seedMeals(kabirId, [{ kcal: 500 }]);
+    const n = (await dashboard()).nutrition;
+    expect(n).toMatchObject({
+      date: TODAY,
+      mealsLogged: 2,
+      totals: { kcal: 1000, proteinG: 20, carbsG: 60, fatG: 10 },
+      remaining: { kcal: 1000, proteinG: 100, carbsG: 165, fatG: 57 },
+    });
+    expect((await aarav.get('/api/diet/day')).body).toMatchObject({
+      totals: n.totals,
+      goals: n.goals,
+      remaining: n.remaining,
+    });
+    await User.updateOne(
+      { _id: aaravId },
+      { nutritionGoals: { kcal: 900, proteinG: 100, carbsG: 100, fatG: 30, updatedAt: now } },
+    );
+    expect((await dashboard()).nutrition).toMatchObject({
+      goals: { kcal: 900, isDefault: false },
+      remaining: { kcal: -100 },
+    });
+    // After IST midnight "today" is the next day and starts empty.
+    now = istInstant(addDays(TODAY, 1), '00:05');
+    expect((await dashboard()).nutrition).toMatchObject({
+      date: addDays(TODAY, 1),
+      mealsLogged: 0,
     });
   });
 

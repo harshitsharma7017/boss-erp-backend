@@ -4,6 +4,7 @@ import { GymEventModel, type EventRow } from '../models/event';
 import { Story } from '../models/story';
 import { myRank } from './checkins/rank';
 import { streakFor } from './checkins/stats';
+import { daySummary } from './diet/summary';
 import { eventDto } from './events/events';
 import { feedEligibilityFor } from './feed/eligible';
 
@@ -14,7 +15,7 @@ export async function memberDashboard(
   mediaBase: string,
 ): Promise<MemberDashboard> {
   const today = todayIst(now);
-  const [streak, rank, events, eligibility] = await Promise.all([
+  const [streak, rank, events, eligibility, nutrition] = await Promise.all([
     streakFor(memberId, today),
     myRank(memberId, today),
     GymEventModel.find({ status: 'scheduled', endsAt: { $gt: now } })
@@ -22,6 +23,7 @@ export async function memberDashboard(
       .limit(3)
       .lean(),
     feedEligibilityFor(memberId, now),
+    daySummary(memberId, today),
   ]);
   const challenge = eligibility.ok
     ? await Story.findOne(
@@ -33,6 +35,7 @@ export async function memberDashboard(
     today,
     streak,
     rank,
+    nutrition,
     events: (events as EventRow[]).map((e) => eventDto(e, mediaBase)),
     community: {
       eligible: eligibility.ok,

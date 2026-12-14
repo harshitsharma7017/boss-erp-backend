@@ -505,9 +505,17 @@ describe('sprint 6 contract', () => {
       streak,
       rank,
       events: [],
+      nutrition: {
+        date: '2026-12-14',
+        totals: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 },
+        goals: { ...DEFAULT_NUTRITION_GOALS, isDefault: true, macroKcal: 1983 },
+        remaining: { ...DEFAULT_NUTRITION_GOALS },
+        mealsLogged: 0,
+      },
       community: { eligible: true, reason: null, challenge: null },
     };
     expect(memberDashboardSchema.safeParse(dash).success).toBe(true);
+    expect(memberDashboardSchema.safeParse({ ...dash, nutrition: undefined }).success).toBe(false);
   });
 });
 
