@@ -17,7 +17,10 @@ import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
 const app = createApp({ env: testEnv() });
 const GENERIC = 'Invalid email or password';
 
-beforeAll(connectTestDb);
+beforeAll(async () => {
+  await connectTestDb();
+  await User.syncIndexes(); // the duplicate-phone test needs the unique index built, not building
+});
 afterAll(closeTestDb);
 beforeEach(async () => {
   await User.deleteMany({});
