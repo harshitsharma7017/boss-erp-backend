@@ -2,7 +2,13 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import mongoose from 'mongoose';
 import QRCode from 'qrcode';
+import { isValidObjectId } from 'mongoose';
+import { z } from 'zod';
 import {
+  isoDateSchema,
+  staffCheckInSchema,
+  staffCheckInsSchema,
+  voidCheckInSchema,
   checkInRequestSchema,
   checkInResultSchema,
   deskQrSchema,
@@ -11,11 +17,13 @@ import {
 } from '../contract';
 import type { AppContext } from '../context';
 import { addDays, todayIst } from '../domain/roster-rules';
+import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
 import { DESK_QR_REFRESH_SECONDS, makeDeskQr, verifyDeskQr } from '../lib/qr';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { CheckIn } from '../models/check-in';
 import { recomputeStats, streakFor } from '../services/checkins/stats';
+import { loadAuthors } from '../services/feed/dto';
 
 const QR_ERRORS = {
   invalid: [400, 'That is not the check-in code', 'invalid_qr'],
@@ -105,5 +113,74 @@ export function checkInsRouter({ env, clock }: AppContext): Router {
     );
   });
 
+  // Staff: the day's member check-ins, newest first, voided rows flagged. People are public fields only.
+  router.get('/', requireRole('owner', 'admin'), async (req, res) => {
+    const date = isoDateSchema.optional().parse(req.query.date) ?? todayIst(clock());
+    const rows = await CheckIn.find({ date }).sort({ at: -1, _id: -1 }).lean();
+    const items = await staffViews(rows);
+    res.json(
+      staffCheckInsSchema.parse({ date, total: items.filter((i) => !i.voided).length, items }),
+    );
+  });
+
+  router.post('/:id/void', requireRole('owner', 'admin'), async (req, res) => {
+    const { reason } = voidCheckInSchema.parse(req.body);
+    const id = String(req.params.id);
+    if (!isValidObjectId(id)) throw notFound();
+    const now = clock();
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const row = await CheckIn.findById(id).session(session);
+        if (!row) throw notFound();
+        if (row.voidedAt) throw new HttpError(409, 'Already voided', 'already_voided');
+        row.voidedAt = now;
+        row.voidedBy = req.user!.id as never;
+        await row.save({ session });
+        await recomputeStats(row.memberId, session);
+        await audit(
+          {
+            actorId: req.user!.id,
+            action: 'check_in.void',
+            entity: 'check_in',
+            entityId: row._id,
+            after: { memberId: String(row.memberId), date: row.date, reason },
+          },
+          { session },
+        );
+      });
+    } finally {
+      await session.endSession();
+    }
+    const [checkIn] = await staffViews([(await CheckIn.findById(id).lean())!]);
+    res.json(z.object({ checkIn: staffCheckInSchema }).parse({ checkIn }));
+  });
+
   return router;
+}
+
+const notFound = () => new HttpError(404, 'Check-in not found', 'check_in_not_found');
+
+interface CheckInRow {
+  _id: unknown;
+  memberId: mongoose.Types.ObjectId;
+  date: string;
+  at: Date;
+  voidedAt?: Date | null;
+  voidedBy?: mongoose.Types.ObjectId | null;
+}
+
+async function staffViews(rows: CheckInRow[]) {
+  const people = await loadAuthors(
+    rows.flatMap((r) => (r.voidedBy ? [r.memberId, r.voidedBy] : [r.memberId])),
+  );
+  return rows.map((r) => ({
+    id: String(r._id),
+    member: people.get(String(r.memberId))!,
+    date: r.date,
+    at: r.at.toISOString(),
+    voided: !!r.voidedAt,
+    voidedAt: r.voidedAt ? r.voidedAt.toISOString() : null,
+    voidedBy: r.voidedBy ? (people.get(String(r.voidedBy)) ?? null) : null,
+  }));
 }
