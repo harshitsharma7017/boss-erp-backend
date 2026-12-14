@@ -13,6 +13,8 @@ import { BuddyMatch } from '../models/buddy-match';
 import { BuddyProfile } from '../models/buddy-profile';
 import { BuddySkip } from '../models/buddy-skip';
 import { Channel } from '../models/channel';
+import { DietAiUsage } from '../models/diet-ai-usage';
+import { MealLog } from '../models/meal-log';
 import { Media } from '../models/media';
 import { Notification } from '../models/notification';
 import { Post } from '../models/post';
@@ -31,6 +33,7 @@ import { User } from '../models/user';
 import type { ProcessedImage } from '../services/media/process-image';
 import type { MediaStore } from '../services/media/store';
 import { buildFixtures } from './fixtures';
+import { mealPhotoExpiry } from './fixtures/diet';
 import { KIND, oid } from './fixtures/ids';
 import { copyVariants, deleteVariants, processSeedImages } from './seed-media';
 
@@ -88,6 +91,8 @@ export async function runSeed(
     CheckIn.syncIndexes(),
     CheckInStats.syncIndexes(),
     GymEventModel.syncIndexes(),
+    MealLog.syncIndexes(),
+    DietAiUsage.syncIndexes(),
   ]);
   const passwordHash = await hashPassword(password); // one shared dev password for every user
   await User.insertMany(f.users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));
@@ -145,6 +150,30 @@ export async function runSeed(
     mediaRows.push(mediaRow(mediaId, e.createdBy, 'event', e.clientId, img, now, e._id, null));
     events.push({ ...rest, photo: embed(mediaId, img) });
   }
+  const meals = [];
+  for (const [i, m] of f.meals.entries()) {
+    const { photoSeed, ...rest } = m;
+    let photoMediaId = null;
+    if (photoSeed !== null) {
+      const img = await copyVariants(store, base[photoSeed]!, `meal/seed/${i + 1}`);
+      photoMediaId = oid(KIND.media, ++n);
+      mediaRows.push({
+        ...mediaRow(
+          photoMediaId,
+          m.memberId,
+          'post',
+          `seed-meal-${i + 1}`,
+          img,
+          m.createdAt,
+          m._id,
+          mealPhotoExpiry(m),
+        ),
+        kind: 'meal',
+        attachedTo: { type: 'meal', id: m._id },
+      });
+    }
+    meals.push({ ...rest, photoMediaId, draftExpiresAt: null });
+  }
   for (const img of base) await deleteVariants(store, img);
 
   await Media.insertMany(mediaRows);
@@ -153,6 +182,7 @@ export async function runSeed(
   await PostLike.insertMany(f.postLikes);
   await Story.insertMany(stories);
   await GymEventModel.insertMany(events);
+  await MealLog.insertMany(meals);
   await CheckIn.insertMany(f.checkIns);
   await recomputeAllStats();
   // Reports carry the snapshot POST /reports takes; reported photos are held as evidence.

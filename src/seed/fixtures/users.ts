@@ -13,6 +13,14 @@ export interface UserFixture {
   dateOfBirth?: Date;
   womenOnlyVerifiedAt?: Date;
   rankingOptOut?: boolean;
+  dietAiConsent?: { version: string; at: Date };
+  nutritionGoals?: {
+    kcal: number;
+    proteinG: number;
+    carbsG: number;
+    fatG: number;
+    updatedAt: Date;
+  };
   status: UserStatus;
 }
 
@@ -47,9 +55,23 @@ export const USERS: UserFixture[] = [
   u(14, 'trainerD', 'trainer', 'Vikram', 'male'),
   u(15, 'trainerE', 'trainer', 'Sana', 'female'),
   // Members
-  u(21, 'aarav', 'member', 'Aarav', 'male', '1996-04-12'),
+  // Aarav has agreed to photo estimates (diet-ai-v1).
+  {
+    ...u(21, 'aarav', 'member', 'Aarav', 'male', '1996-04-12'),
+    dietAiConsent: { version: 'diet-ai-v1', at: new Date('2026-12-01T00:00:00Z') },
+  },
   u(22, 'diya', 'member', 'Diya', 'female', '1999-09-30', true),
-  u(23, 'kabir', 'member', 'Kabir', 'male', '1993-01-22'),
+  // Kabir has his own daily goals.
+  {
+    ...u(23, 'kabir', 'member', 'Kabir', 'male', '1993-01-22'),
+    nutritionGoals: {
+      kcal: 2600,
+      proteinG: 160,
+      carbsG: 300,
+      fatG: 80,
+      updatedAt: new Date('2026-12-01T00:00:00Z'),
+    },
+  },
   u(24, 'meera', 'member', 'Meera', 'female', '1990-07-05', true),
   u(25, 'rohan', 'member', 'Rohan', 'male', '2000-11-18'),
   // Ishaan has left the gym ranking (Profile switch).

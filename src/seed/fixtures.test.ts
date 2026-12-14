@@ -283,3 +283,35 @@ describe('member Home fixtures', () => {
     assertNoPhone(f.events);
   });
 });
+
+describe('diet fixtures', () => {
+  const now = new Date('2026-12-14T07:30:00Z');
+  const meals = buildFixtures(now).meals;
+
+  it("Aarav's seed day is 1,000 kcal: breakfast by hand and an AI lunch with a photo", () => {
+    const today = meals.filter((m) => m.date === '2026-12-14');
+    expect(today.map((m) => [m.slot, m.source, m.totals.kcal, m.photoSeed !== null])).toEqual([
+      ['breakfast', 'manual', 350, false],
+      ['lunch', 'ai', 650, true],
+    ]);
+    expect(today.reduce((n, m) => n + m.totals.kcal, 0)).toBe(1000);
+  });
+
+  it("has yesterday's dinner, only for Aarav, and none for Diya", () => {
+    const y = meals.find((m) => m.date === '2026-12-13')!;
+    expect([y.slot, y.totals.kcal]).toEqual(['dinner', 620]);
+    expect(meals.every((m) => m.memberId.equals(byKey('aarav')._id))).toBe(true);
+  });
+
+  it('consent for Aarav, custom goals for Kabir, no personal data in meals', () => {
+    expect(byKey('aarav').dietAiConsent?.version).toBe('diet-ai-v1');
+    expect(byKey('kabir').nutritionGoals).toMatchObject({ kcal: 2600, proteinG: 160 });
+    expect(byKey('diya').dietAiConsent).toBeUndefined();
+    assertNoPhone(JSON.parse(JSON.stringify(meals)));
+  });
+
+  it('never dates a meal in the future, even early in the day', () => {
+    const early = buildFixtures(new Date('2026-12-14T02:00:00Z')).meals;
+    expect(early.every((m) => m.createdAt <= new Date('2026-12-14T02:00:00Z'))).toBe(true);
+  });
+});

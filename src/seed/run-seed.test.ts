@@ -17,6 +17,8 @@ import { tempMediaDir } from '../test/media-fixtures';
 import { runSeed } from './run-seed';
 import { CheckIn } from '../models/check-in';
 import { GymEventModel } from '../models/event';
+import { MealLog } from '../models/meal-log';
+import { daySummary } from '../services/diet/summary';
 import { myRank } from '../services/checkins/rank';
 import { streakFor } from '../services/checkins/stats';
 
@@ -52,7 +54,7 @@ describe('runSeed', () => {
     expect(await db.collection('reports').countDocuments()).toBe(3);
     expect(await db.collection('comments').countDocuments()).toBe(30);
     expect(await db.collection('channels').countDocuments()).toBe(4);
-    expect(await db.collection('media').countDocuments()).toBe(132);
+    expect(await db.collection('media').countDocuments()).toBe(133);
     expect(await db.collection('check_ins').countDocuments()).toBe(85);
     expect(await db.collection('check_in_stats').countDocuments()).toBe(5);
     expect(await db.collection('events').countDocuments()).toBe(3);
@@ -148,5 +150,35 @@ describe('runSeed', () => {
     });
     expect(await GymEventModel.countDocuments({ status: 'cancelled' })).toBe(1);
     expect(await GymEventModel.countDocuments({ endsAt: { $lte: now } })).toBe(1);
+  });
+
+  it('seeds the Diet diary: Aarav 1,000 kcal today with a real lunch photo, goals and consent', async () => {
+    const now = new Date('2026-12-14T07:30:00Z');
+    await runSeed(store, now);
+    const id = async (firstName: string) => (await User.findOne({ firstName }))!.id as string;
+    const aarav = await id('Aarav');
+    const summary = await daySummary(aarav, '2026-12-14');
+    expect(summary).toMatchObject({ mealsLogged: 2, totals: { kcal: 1000 } });
+    expect(summary.remaining.kcal).toBe(1000);
+    expect((await daySummary(aarav, '2026-12-13')).totals.kcal).toBe(620);
+    const lunch = (await MealLog.findOne({ memberId: aarav, slot: 'lunch' }).lean())!;
+    expect(lunch).toMatchObject({ source: 'ai', status: 'logged' });
+    const photo = (await Media.findById(lunch.photoMediaId).lean())!;
+    expect(photo).toMatchObject({ kind: 'meal', status: 'attached', attachedTo: { type: 'meal' } });
+    expect(photo.expiresAt!.getTime()).toBe(lunch.createdAt.getTime() + 30 * 86_400_000);
+    expect((await sharp(await store.get(photo.variants!.thumb!.key)).metadata()).format).toBe(
+      'webp',
+    );
+    expect(await User.findOne({ firstName: 'Aarav' }).lean()).toMatchObject({
+      dietAiConsent: { version: 'diet-ai-v1' },
+      nutritionGoals: null,
+    });
+    expect((await User.findOne({ firstName: 'Kabir' }).lean())!.nutritionGoals).toMatchObject({
+      kcal: 2600,
+      proteinG: 160,
+      carbsG: 300,
+      fatG: 80,
+    });
+    expect(await MealLog.countDocuments({ memberId: await id('Diya') })).toBe(0);
   });
 });
