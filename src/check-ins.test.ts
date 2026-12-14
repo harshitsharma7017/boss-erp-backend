@@ -113,6 +113,14 @@ describe('GET /api/check-ins/me', () => {
     expect((await member.get('/api/check-ins/me?days=3')).status).toBe(400);
   });
 
+  it('serves the 12-week profile heatmap: days=84 reaches 84 days back, no further', async () => {
+    await seedCheckIns(memberId, ['2026-09-22', '2026-09-21', '2026-12-14']);
+    const res = await member.get('/api/check-ins/me?days=84');
+    expect(res.status).toBe(200);
+    expect(res.body.dates).toEqual(['2026-09-22', '2026-12-14']);
+    expect((await member.get('/api/check-ins/me?days=91')).status).toBe(400);
+  });
+
   it('decays on read: at risk, then ended', async () => {
     await seedCheckIns(memberId, [addDays('2026-12-14', -3)]);
     expect((await member.get('/api/check-ins/me')).body.streak.state).toBe('at_risk');
