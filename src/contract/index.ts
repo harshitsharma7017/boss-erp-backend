@@ -12,3 +12,6 @@ export * from './schemas/notifications';
 export * from './schemas/buddy';
 export * from './schemas/safety';
 export * from './schemas/feed';
+export * from './schemas/checkins';
+export * from './schemas/events';
+export * from './schemas/dashboard';

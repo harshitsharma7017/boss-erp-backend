@@ -28,7 +28,7 @@ const mediaSchema = new Schema(
     attachedTo: {
       type: new Schema(
         {
-          type: { type: String, enum: ['post', 'story'], required: true },
+          type: { type: String, enum: ['post', 'story', 'event'], required: true },
           id: { type: Schema.Types.ObjectId, required: true },
         },
         { _id: false },

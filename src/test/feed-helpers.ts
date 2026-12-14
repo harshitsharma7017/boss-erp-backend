@@ -43,7 +43,7 @@ export async function eligibleMember(app: Express, name: string) {
 export async function uploadImage(
   agent: Agent,
   buffer: Buffer,
-  kind: 'post' | 'story' = 'post',
+  kind: 'post' | 'story' | 'event' = 'post',
   opts: { clientId?: string; filename?: string; contentType?: string; url?: string } = {},
 ) {
   const token = await csrfToken(agent);

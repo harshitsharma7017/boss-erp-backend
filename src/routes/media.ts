@@ -7,7 +7,12 @@ import {
 } from 'express';
 import express from 'express';
 import multer, { MulterError } from 'multer';
-import { MEDIA_KINDS, uploadMediaResponseSchema } from '../contract';
+import {
+  MEDIA_KINDS,
+  MEMBER_MEDIA_KINDS,
+  uploadMediaResponseSchema,
+  type MediaKind,
+} from '../contract';
 import { z } from 'zod';
 import type { Env } from '../config/env';
 import type { AppContext } from '../context';
@@ -23,7 +28,6 @@ import { Limiter } from '../services/media/limiter';
 import { processImage } from '../services/media/process-image';
 
 const HOUR_MS = 3_600_000;
-const uploadFields = z.object({ kind: z.enum(MEDIA_KINDS), clientId: z.uuid() });
 
 const parser = multer({
   storage: multer.memoryStorage(),
@@ -47,13 +51,17 @@ export const parseUpload: RequestHandler = (req, res, next) => {
 export function mediaRouter(ctx: AppContext, writes: RequestHandler): Router {
   const router = Router();
   router.use(requireAuth(ctx.env), requireRole('member'), requireFeedEligible(ctx), writes);
-  router.post('/upload', parseUpload, uploadHandler(ctx));
+  router.post('/upload', parseUpload, uploadHandler(ctx, MEMBER_MEDIA_KINDS));
   return router;
 }
 
 /** The upload step shared by member and staff routes; the caller adds auth, role and rate limits. */
-export function uploadHandler(ctx: AppContext): RequestHandler {
+export function uploadHandler(
+  ctx: AppContext,
+  kinds: readonly [MediaKind, ...MediaKind[]] = MEDIA_KINDS,
+): RequestHandler {
   const limiter = new Limiter(2, 20_000);
+  const uploadFields = z.object({ kind: z.enum(kinds), clientId: z.uuid() });
   return async (req, res) => {
     const me = req.user!.id;
     const { kind, clientId } = uploadFields.parse(req.body);

@@ -17,10 +17,11 @@ export const MEDIUM_QUALITY = 70;
 export const THUMB_QUALITY = 70;
 export const BLURHASH_SAMPLE = 32;
 
-/** width / height. Posts: 4:5 to 1.91:1. Stories: 9:16 to 1.91:1. */
+/** width / height. Posts and events: 4:5 to 1.91:1. Stories: 9:16 to 1.91:1. */
 export const ASPECT = {
   post: { min: 4 / 5, max: 1.91 },
   story: { min: 9 / 16, max: 1.91 },
+  event: { min: 4 / 5, max: 1.91 },
 } as const;
 
 export interface Rect {

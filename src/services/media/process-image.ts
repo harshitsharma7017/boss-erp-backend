@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { encode } from 'blurhash';
 import sharp, { type Metadata } from 'sharp';
-import type { MEDIA_KINDS } from '../../contract';
+import type { MediaKind } from '../../contract';
 import { HttpError } from '../../lib/http-error';
 import {
   ASPECT,
@@ -21,8 +21,6 @@ import { sniffImage } from '../../domain/media/sniff';
 import type { MediaStore } from './store';
 
 sharp.concurrency(2);
-
-type MediaKind = (typeof MEDIA_KINDS)[number];
 
 export interface StoredVariant {
   key: string;

@@ -1,5 +1,6 @@
 import type { ClientSession } from 'mongoose';
 import { isValidObjectId, type Types } from 'mongoose';
+import type { MediaKind } from '../../contract';
 import { HttpError } from '../../lib/http-error';
 import { Media } from '../../models/media';
 
@@ -7,7 +8,7 @@ import { Media } from '../../models/media';
 export async function claimMedia(
   mediaId: string,
   ownerId: string,
-  kind: 'post' | 'story',
+  kind: MediaKind,
   session: ClientSession,
 ) {
   const notFound = () => new HttpError(404, 'Photo not found', 'media_not_found');
@@ -25,7 +26,7 @@ export async function claimMedia(
   throw notFound();
 }
 
-/** Embedded snapshot a post or story carries. */
+/** Embedded snapshot a post, story or event carries. */
 export function embedMedia(m: {
   _id: Types.ObjectId;
   width: number;

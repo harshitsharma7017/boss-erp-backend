@@ -47,6 +47,17 @@ import {
   storiesSeenSchema,
   storyGroupSchema,
   storySchema,
+  MEDIA_KINDS,
+  MEMBER_MEDIA_KINDS,
+  STREAK_MAX_REST_DAYS,
+  RANK_WINDOW_DAYS,
+  createEventSchema,
+  updateEventSchema,
+  eventSchema,
+  memberDashboardSchema,
+  myRankSchema,
+  streakSchema,
+  voidCheckInSchema,
 } from './index';
 
 const minutes = (t: string) => {
@@ -438,5 +449,55 @@ describe('sprint 6 contract', () => {
     ]) {
       expect(AUDIT_ACTIONS).toContain(a);
     }
+  });
+
+  it('member dashboard: check-ins, rank, events and media kinds', () => {
+    expect([STREAK_MAX_REST_DAYS, RANK_WINDOW_DAYS]).toEqual([2, 30]);
+    expect(MEDIA_KINDS).toContain('event');
+    expect(MEMBER_MEDIA_KINDS).not.toContain('event');
+    for (const a of [
+      'check_in.void',
+      'event.create',
+      'event.update',
+      'event.cancel',
+      'member.ranking_preference',
+    ]) {
+      expect(AUDIT_ACTIONS).toContain(a);
+    }
+    const ev = {
+      clientId: '7b0c4c1e-5a59-4f4e-9b38-0d6f0a6f2c11',
+      title: 'HYROX Bootcamp',
+      date: '2026-12-15',
+      startTime: '06:00',
+      endTime: '07:00',
+      location: 'Boss Gandhipark',
+    };
+    expect(createEventSchema.parse(ev).description).toBe('');
+    expect(createEventSchema.safeParse({ ...ev, startTime: '06:15' }).success).toBe(false);
+    expect(createEventSchema.safeParse({ ...ev, title: 'ab' }).success).toBe(false);
+    // A partial edit never resets the description.
+    expect(updateEventSchema.parse({ title: 'New title' })).toEqual({ title: 'New title' });
+    expect(updateEventSchema.parse({ mediaId: null })).toEqual({ mediaId: null });
+    expect(eventSchema.shape).not.toHaveProperty('createdBy');
+    expect(voidCheckInSchema.safeParse({ reason: '  ' }).success).toBe(false);
+    const streak = {
+      state: 'active',
+      current: 3,
+      best: 5,
+      checkedInToday: true,
+      lastCheckInDate: '2026-12-14',
+      restDaysLeft: 2,
+    };
+    expect(streakSchema.safeParse({ ...streak, restDaysLeft: 3 }).success).toBe(false);
+    const rank = { status: 'ranked', rank: 1, rankedCount: 4, visits: 12, windowDays: 30 };
+    expect(myRankSchema.safeParse(rank).success).toBe(true);
+    const dash = {
+      today: '2026-12-14',
+      streak,
+      rank,
+      events: [],
+      community: { eligible: true, reason: null, challenge: null },
+    };
+    expect(memberDashboardSchema.safeParse(dash).success).toBe(true);
   });
 });

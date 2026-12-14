@@ -43,5 +43,10 @@ export const AUDIT_ACTIONS = [
   'feed.unrestrict',
   'post.create_staff',
   'story.create_challenge',
+  'check_in.void',
+  'event.create',
+  'event.update',
+  'event.cancel',
+  'member.ranking_preference',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

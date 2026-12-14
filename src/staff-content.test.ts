@@ -104,6 +104,14 @@ describe('staff upload (S-02)', () => {
     expect(await Media.countDocuments()).toBe(1);
   });
 
+  it('accepts event photos and still rejects video for them (E-02)', async () => {
+    const { admin } = await setup();
+    const ok = await uploadImage(admin, await makeJpeg(), 'event', { url: UPLOAD });
+    expect([ok.status, ok.body.media.kind]).toEqual([201, 'event']);
+    const video = await uploadImage(admin, fakeMp4(), 'event', { url: UPLOAD, filename: 'x.jpg' });
+    expect([video.status, video.body.error.reason]).toEqual([415, 'video']);
+  });
+
   it('is closed to members', async () => {
     const { aarav } = await setup();
     const res = await uploadImage(aarav.agent, await makeJpeg(), 'post', { url: UPLOAD });

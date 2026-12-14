@@ -12,7 +12,10 @@ export const COMMENT_MAX = 500;
 export const COMMENT_PAGE_SIZE = 20;
 export const CONTENT_STATUSES = ['published', 'removed', 'hidden', 'deleted'] as const;
 export type ContentStatus = (typeof CONTENT_STATUSES)[number];
-export const MEDIA_KINDS = ['post', 'story'] as const;
+export const MEDIA_KINDS = ['post', 'story', 'event'] as const;
+export type MediaKind = (typeof MEDIA_KINDS)[number];
+/** Members upload only feed photos; event photos are staff-only. */
+export const MEMBER_MEDIA_KINDS = ['post', 'story'] as const;
 export const FEED_INELIGIBLE_REASONS = [
   'not_member',
   'restricted',

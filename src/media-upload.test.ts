@@ -156,6 +156,9 @@ describe('POST /api/media/upload', () => {
       .field('clientId', randomUUID())
       .attach('file', await makeJpeg(), 'a.jpg');
     expect(badKind.status).toBe(400);
+    // Event photos are staff-only (E-02).
+    const event = await uploadImage(agent, await makeJpeg(), 'event');
+    expect([event.status, event.body.error.code]).toEqual([400, 'validation_error']);
   });
 
   it('limits uploads to 30 per hour (429 on the 31st), counted in the database', async () => {
