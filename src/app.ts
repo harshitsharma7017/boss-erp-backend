@@ -17,6 +17,7 @@ import type { MediaStore } from './services/media/store';
 import { writeLimit } from './services/feed/write-limit';
 import { feedRouters } from './routes/feed';
 import { avatarRouter } from './routes/avatar';
+import { dietRouter } from './routes/diet';
 import { mediaFilesRouter, mediaRouter } from './routes/media';
 import { createLogger } from './lib/logger';
 import { csrfProtection } from './middleware/csrf';
@@ -105,6 +106,7 @@ export function createApp({
   api.use('/check-ins', checkInsRouter(ctx));
   api.use('/events', eventsRouter(ctx));
   api.use('/members', membersRouter(ctx));
+  api.use('/diet', dietRouter(ctx));
   api.use('/requests', requestsRouter(ctx));
   api.use('/notifications', notificationsRouter(env));
   api.use('/push', pushRouter(env));
