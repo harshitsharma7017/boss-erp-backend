@@ -185,6 +185,28 @@ describe('POST /api/media/upload', () => {
     expect(res.body.error.code).toBe('rate_limited');
   });
 
+  it('does not count Diet meal photos toward the 30 per hour Community limit', async () => {
+    const { agent, user } = await eligibleMember(ctx.app, 'Aarav');
+    const now = new Date();
+    await Media.insertMany(
+      Array.from({ length: 30 }, () => ({
+        ownerId: user._id,
+        kind: 'meal',
+        clientId: randomUUID(),
+        width: 1,
+        height: 1,
+        blurhash: 'x',
+        variants: {
+          full: { key: 'k', width: 1, height: 1, bytes: 1 },
+          medium: { key: 'k', width: 1, height: 1, bytes: 1 },
+          thumb: { key: 'k', width: 1, height: 1, bytes: 1 },
+        },
+        createdAt: now,
+      })),
+    );
+    expect((await uploadImage(agent, await makeJpeg())).status).toBe(201);
+  });
+
   it('is member-only, needs CSRF and sign-in, and respects eligibility', async () => {
     await eligibleMember(ctx.app, 'Aarav');
     const jpeg = await makeJpeg();

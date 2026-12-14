@@ -134,13 +134,22 @@ export async function consent(memberId: Types.ObjectId | string) {
   );
 }
 
-/** Multipart POST /diet/analyze. */
-export async function analyzeAs(agent: Agent, jpeg: Buffer, fields: Record<string, string> = {}) {
+/** Builds the multipart POST /diet/analyze without sending it (so a test can abort it). */
+export async function analyzeRequest(
+  agent: Agent,
+  jpeg: Buffer,
+  fields: Record<string, string> = {},
+) {
   const token = await csrfToken(agent);
   const f = { clientId: randomUUID(), date: TODAY, slot: 'lunch', ...fields };
   let req = agent.post('/api/diet/analyze').set('X-CSRF-Token', token);
   for (const [k, v] of Object.entries(f)) req = req.field(k, v);
-  return req.attach('file', jpeg, { filename: 'meal.jpg', contentType: 'image/jpeg' });
+  return { req: req.attach('file', jpeg, { filename: 'meal.jpg', contentType: 'image/jpeg' }) };
+}
+
+/** Sends it and waits for the response. */
+export async function analyzeAs(agent: Agent, jpeg: Buffer, fields: Record<string, string> = {}) {
+  return (await analyzeRequest(agent, jpeg, fields)).req;
 }
 
 /** Meals straight into the database. */

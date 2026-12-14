@@ -13,6 +13,8 @@ import {
 import type { AppContext } from '../context';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { writeLimit } from '../services/feed/write-limit';
+import { analyzeMeal } from '../services/diet/analyze';
+import { parseUpload } from './media';
 import { createMeal, deleteMeal, updateMeal, type MealDeps } from '../services/diet/meals';
 import { getGoals, giveConsent, saveGoals, withdrawConsent } from '../services/diet/settings';
 import { dietDay } from '../services/diet/summary';
@@ -61,6 +63,24 @@ export function dietRouter(ctx: AppContext): Router {
   router.delete('/meals/:id', writes, async (req, res) => {
     await deleteMeal(req.user!.id, String(req.params.id), deps());
     res.status(204).end();
+  });
+
+  // Photo estimate: a tighter burst limit than the other diet writes. The multipart text fields
+  // (clientId, date, slot, customLabel) arrive in req.body next to the file.
+  router.post('/analyze', writeLimit(6), parseUpload, async (req, res) => {
+    const abort = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) abort.abort();
+    });
+    const { meal, created } = await analyzeMeal(req.user!.id, req.file?.buffer, req.body, {
+      ai: ctx.nutritionAi,
+      store: ctx.store,
+      mediaBase: ctx.env.mediaPublicBase,
+      now: ctx.clock(),
+      logger: ctx.logger,
+      signal: abort.signal,
+    });
+    res.status(created ? 201 : 200).json(mealResponseSchema.parse({ meal }));
   });
 
   router.get('/goals', async (req, res) => {

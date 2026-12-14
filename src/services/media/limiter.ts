@@ -8,6 +8,8 @@ export class Limiter {
   constructor(
     private readonly max = 2,
     private readonly waitMs = 20_000,
+    private readonly busy: () => HttpError = () =>
+      new HttpError(503, 'Photo processing is busy, try again', 'media_busy'),
   ) {}
 
   async run<T>(fn: () => Promise<T>): Promise<T> {
@@ -32,7 +34,7 @@ export class Limiter {
       const timer = setTimeout(() => {
         const i = this.waiters.indexOf(grant);
         if (i >= 0) this.waiters.splice(i, 1);
-        reject(new HttpError(503, 'Photo processing is busy, try again', 'media_busy'));
+        reject(this.busy());
       }, this.waitMs);
       this.waiters.push(grant);
     });

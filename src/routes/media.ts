@@ -82,6 +82,8 @@ export function uploadHandler(
     }
     const recent = await Media.countDocuments({
       ownerId: me,
+      // Diet photos have their own daily limit and never use up the Community upload quota.
+      kind: { $ne: 'meal' },
       createdAt: { $gt: new Date(now.getTime() - HOUR_MS) },
     });
     if (recent >= UPLOADS_PER_HOUR) {
