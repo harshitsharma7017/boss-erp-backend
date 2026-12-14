@@ -26,6 +26,8 @@ export const ASPECT = {
   story: { min: 9 / 16, max: 1.91 },
   event: { min: 4 / 5, max: 1.91 },
   avatar: { min: 1, max: 1 },
+  /** Diet photos use the story range so portrait plates are not cropped. */
+  meal: { min: 9 / 16, max: 1.91 },
 } as const;
 
 export interface Rect {

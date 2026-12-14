@@ -15,3 +15,4 @@ export * from './schemas/feed';
 export * from './schemas/checkins';
 export * from './schemas/events';
 export * from './schemas/dashboard';
+export * from './schemas/diet';

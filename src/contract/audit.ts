@@ -50,5 +50,7 @@ export const AUDIT_ACTIONS = [
   'event.update',
   'event.cancel',
   'member.ranking_preference',
+  'diet.ai_consent',
+  'diet.ai_consent_withdraw',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

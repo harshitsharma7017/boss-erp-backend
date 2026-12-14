@@ -3,7 +3,7 @@ import { encode } from 'blurhash';
 import sharp, { type Metadata } from 'sharp';
 import type { MediaKind } from '../../contract';
 
-export type ProcessKind = MediaKind | 'avatar';
+export type ProcessKind = MediaKind | 'avatar' | 'meal';
 import { HttpError } from '../../lib/http-error';
 import {
   ASPECT,

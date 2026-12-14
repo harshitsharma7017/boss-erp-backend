@@ -56,6 +56,18 @@ const envSchema = z
     MEDIA_DIR: z.string().min(1).default('.media'),
     /** Base for returned image URLs. Unset = root-relative /media/u (same origin or the Vite proxy). */
     MEDIA_PUBLIC_URL: optionalString(),
+    /** Server-only Google key for Diet photo estimates. Never logged, never in the contract. Unset = AI off. */
+    GEMINI_API_KEY: optionalString(),
+    /** The Gemini model id. The pattern keeps anything but a model name out of the request URL. */
+    GEMINI_MODEL: z
+      .string()
+      .regex(/^[a-z0-9.-]{3,64}$/, 'GEMINI_MODEL must be a model id such as gemini-3.5-flash-lite')
+      .default('gemini-3.5-flash-lite'),
+    /** A fixed fake estimate for e2e and scratch stacks. Never with a key, never in production. */
+    DIET_AI_STUB: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((v) => (v === undefined ? undefined : v === 'true')),
     SCAN_LOCATION_ID: z
       .string()
       .min(1)
@@ -79,6 +91,27 @@ const envSchema = z
         message: 'SCAN_QR_SECRET must be at least 32 characters',
       });
     }
+    if (env.GEMINI_API_KEY !== undefined && env.GEMINI_API_KEY.length < 20) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GEMINI_API_KEY'],
+        message: 'GEMINI_API_KEY must be at least 20 characters',
+      });
+    }
+    if (env.DIET_AI_STUB === true && env.NODE_ENV === 'production') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DIET_AI_STUB'],
+        message: 'DIET_AI_STUB is not allowed in production',
+      });
+    }
+    if (env.DIET_AI_STUB === true && env.GEMINI_API_KEY !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DIET_AI_STUB'],
+        message: 'Set GEMINI_API_KEY or DIET_AI_STUB, not both',
+      });
+    }
     if (env.NODE_ENV === 'production' && env.SCAN_QR_SECRET === undefined) {
       ctx.addIssue({
         code: 'custom',
@@ -94,6 +127,8 @@ const envSchema = z
       env.RUN_WORKERS ?? (env.NODE_ENV === 'development' && env.REDIS_URL ? 'inline' : 'off'),
     SCAN_QR_SECRET: env.SCAN_QR_SECRET ?? DEV_SCAN_QR_SECRET,
     mediaPublicBase: (env.MEDIA_PUBLIC_URL ?? '/media/u').replace(/\/+$/, ''),
+    dietAi: (env.GEMINI_API_KEY ? 'gemini' : env.DIET_AI_STUB ? 'stub' : 'off') as
+      'gemini' | 'stub' | 'off',
     pushEnabled: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT),
   }));
 

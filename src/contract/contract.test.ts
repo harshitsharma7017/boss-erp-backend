@@ -48,6 +48,15 @@ import {
   storyGroupSchema,
   storySchema,
   MEDIA_KINDS,
+  analyzeMealFieldsSchema,
+  createMealSchema,
+  dietConsentSchema,
+  dietDaySchema,
+  mealItemSchema,
+  mealSchema,
+  updateMealSchema,
+  updateNutritionGoalsSchema,
+  DEFAULT_NUTRITION_GOALS,
   MEMBER_MEDIA_KINDS,
   STREAK_MAX_REST_DAYS,
   RANK_WINDOW_DAYS,
@@ -499,5 +508,79 @@ describe('sprint 6 contract', () => {
       community: { eligible: true, reason: null, challenge: null },
     };
     expect(memberDashboardSchema.safeParse(dash).success).toBe(true);
+  });
+});
+
+describe('diet contract', () => {
+  const item = { name: 'Roti', kcal: 240, proteinG: 8, carbsG: 48, fatG: 3 };
+  const meal = {
+    clientId: '7b0c4c1e-5a59-4f4e-9b38-0d6f0a6f2c11',
+    date: '2026-12-14',
+    slot: 'lunch',
+    items: [item],
+  };
+
+  it('fills item defaults and bounds the values', () => {
+    expect(mealItemSchema.parse(item)).toMatchObject({
+      portion: '',
+      grams: null,
+      confidence: null,
+      fromLabel: false,
+    });
+    expect(mealItemSchema.safeParse({ ...item, name: '  ' }).success).toBe(false);
+    expect(mealItemSchema.safeParse({ ...item, kcal: 3001 }).success).toBe(false);
+    expect(mealItemSchema.safeParse({ ...item, kcal: 10.5 }).success).toBe(false);
+    expect(mealItemSchema.safeParse({ ...item, proteinG: 301 }).success).toBe(false);
+    expect(mealItemSchema.safeParse({ ...item, fatG: -1 }).success).toBe(false);
+    expect(mealItemSchema.safeParse({ ...item, grams: 2001 }).success).toBe(false);
+    expect(mealItemSchema.safeParse({ ...item, name: 'x'.repeat(61) }).success).toBe(false);
+  });
+
+  it('needs one to twenty items', () => {
+    expect(createMealSchema.safeParse({ ...meal, items: [] }).success).toBe(false);
+    expect(createMealSchema.safeParse({ ...meal, items: Array(20).fill(item) }).success).toBe(true);
+    expect(createMealSchema.safeParse({ ...meal, items: Array(21).fill(item) }).success).toBe(
+      false,
+    );
+  });
+
+  it('requires a custom label exactly when the slot is custom, and drops it otherwise', () => {
+    expect(createMealSchema.safeParse({ ...meal, slot: 'custom' }).success).toBe(false);
+    expect(
+      createMealSchema.parse({ ...meal, slot: 'custom', customLabel: ' Shake ' }).customLabel,
+    ).toBe('Shake');
+    expect(
+      createMealSchema.safeParse({ ...meal, slot: 'custom', customLabel: 'x'.repeat(31) }).success,
+    ).toBe(false);
+    expect(createMealSchema.parse({ ...meal, customLabel: 'Shake' }).customLabel).toBeUndefined();
+    const { clientId: _c, ...noClient } = meal;
+    expect(updateMealSchema.safeParse(noClient).success).toBe(true);
+    expect(
+      analyzeMealFieldsSchema.safeParse({
+        clientId: meal.clientId,
+        date: meal.date,
+        slot: 'custom',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('bounds the goals and keeps the defaults inside the bounds', () => {
+    expect(updateNutritionGoalsSchema.safeParse(DEFAULT_NUTRITION_GOALS).success).toBe(true);
+    expect(
+      updateNutritionGoalsSchema.safeParse({ ...DEFAULT_NUTRITION_GOALS, kcal: 999 }).success,
+    ).toBe(false);
+    expect(
+      updateNutritionGoalsSchema.safeParse({ ...DEFAULT_NUTRITION_GOALS, fatG: 251 }).success,
+    ).toBe(false);
+    expect(dietConsentSchema.safeParse({ version: 'diet-ai-v0' }).success).toBe(false);
+    expect(dietConsentSchema.safeParse({ version: 'diet-ai-v1' }).success).toBe(true);
+  });
+
+  it('never exposes the model name or any personal field on a meal or a day', () => {
+    expect(mealSchema.shape).not.toHaveProperty('aiModel');
+    expect(mealSchema.shape).not.toHaveProperty('memberId');
+    expect(dietDaySchema.shape).not.toHaveProperty('phone');
+    expect(AUDIT_ACTIONS).toContain('diet.ai_consent');
+    expect(AUDIT_ACTIONS).toContain('diet.ai_consent_withdraw');
   });
 });

@@ -9,6 +9,9 @@ export const REDACT_PATHS = [
   'phone',
   '*.phone',
   'req.body.phone',
+  '*.apiKey',
+  '*.GEMINI_API_KEY',
+  '*["x-goog-api-key"]',
 ];
 
 export function createLogger(env: Pick<Env, 'NODE_ENV'>): Logger {

@@ -14,7 +14,7 @@ const variant = {
 const mediaSchema = new Schema(
   {
     ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    kind: { type: String, enum: [...MEDIA_KINDS, 'avatar'], required: true },
+    kind: { type: String, enum: [...MEDIA_KINDS, 'avatar', 'meal'], required: true },
     status: { type: String, enum: MEDIA_STATUSES, default: 'pending', required: true },
     clientId: { type: String, required: true },
     width: { type: Number, required: true },
@@ -28,7 +28,7 @@ const mediaSchema = new Schema(
     attachedTo: {
       type: new Schema(
         {
-          type: { type: String, enum: ['post', 'story', 'event'], required: true },
+          type: { type: String, enum: ['post', 'story', 'event', 'meal'], required: true },
           id: { type: Schema.Types.ObjectId, required: true },
         },
         { _id: false },

@@ -51,3 +51,43 @@ describe('media env', () => {
     expect(() => loadEnv({ ...base, MEDIA_STORE: 's3' })).toThrow(/MEDIA_STORE/);
   });
 });
+
+describe('diet env', () => {
+  const key = 'k'.repeat(24);
+
+  it('defaults: model gemini-3.5-flash-lite and AI off without a key', () => {
+    const env = loadEnv({ ...base, NODE_ENV: 'test' });
+    expect(env.GEMINI_MODEL).toBe('gemini-3.5-flash-lite');
+    expect(env.dietAi).toBe('off');
+    expect(loadEnv({ ...base, GEMINI_API_KEY: '' }).dietAi).toBe('off');
+  });
+
+  it('a key turns Gemini on; the stub turns the stub on', () => {
+    expect(loadEnv({ ...base, GEMINI_API_KEY: key }).dietAi).toBe('gemini');
+    expect(loadEnv({ ...base, DIET_AI_STUB: 'true' }).dietAi).toBe('stub');
+    expect(loadEnv({ ...base, DIET_AI_STUB: 'false' }).dietAi).toBe('off');
+  });
+
+  it('rejects a short key and a model id that could change the URL path', () => {
+    expect(() => loadEnv({ ...base, GEMINI_API_KEY: 'short' })).toThrow(/GEMINI_API_KEY/);
+    expect(() => loadEnv({ ...base, GEMINI_MODEL: 'a/../b' })).toThrow(/GEMINI_MODEL/);
+    expect(() => loadEnv({ ...base, GEMINI_MODEL: 'Gemini 3' })).toThrow(/GEMINI_MODEL/);
+    expect(loadEnv({ ...base, GEMINI_MODEL: 'gemini-3.5-flash' }).GEMINI_MODEL).toBe(
+      'gemini-3.5-flash',
+    );
+  });
+
+  it('rejects the stub together with a key, and the stub in production', () => {
+    expect(() => loadEnv({ ...base, DIET_AI_STUB: 'true', GEMINI_API_KEY: key })).toThrow(
+      /not both/,
+    );
+    expect(() =>
+      loadEnv({
+        ...base,
+        NODE_ENV: 'production',
+        SCAN_QR_SECRET: 'q'.repeat(32),
+        DIET_AI_STUB: 'true',
+      }),
+    ).toThrow(/DIET_AI_STUB/);
+  });
+});
