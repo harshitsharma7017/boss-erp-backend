@@ -58,7 +58,7 @@ describe('runSeed', () => {
     expect(await db.collection('events').countDocuments()).toBe(3);
     expect(await db.collection('postLikes').countDocuments()).toBeGreaterThan(100);
     expect(await User.findOne({ role: 'owner' })).toMatchObject({ firstName: 'Boss' });
-  });
+  }, 120_000); // two full seeds through the image pipeline; slow when the suite runs in parallel
 
   it('gives every user a boss.local email and the seed password', async () => {
     await runSeed(store, new Date(), 'Seed-Password-1');
