@@ -20,6 +20,7 @@ import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { attendanceRouter } from './routes/attendance';
 import { authRouter } from './routes/auth';
+import { checkInsRouter } from './routes/check-ins';
 import { adminCommunityRouter } from './routes/admin-community';
 import { adminSafetyRouter } from './routes/admin-safety';
 import { blocksRouter } from './routes/blocks';
@@ -89,6 +90,7 @@ export function createApp({
   api.use('/settings', settingsRouter(env));
   api.use('/roster', rosterRouter(ctx));
   api.use('/attendance', attendanceRouter(ctx));
+  api.use('/check-ins', checkInsRouter(ctx));
   api.use('/requests', requestsRouter(ctx));
   api.use('/notifications', notificationsRouter(env));
   api.use('/push', pushRouter(env));

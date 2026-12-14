@@ -45,7 +45,11 @@ export function computeStreakStats(dates: readonly string[]): StreakStats {
 }
 
 /** What the member sees today. The run decays on read: stored stats are not touched by time. */
-export function streakView(stats: StreakStats | null, today: string): Streak {
+export function streakView(
+  stats:
+    (Pick<StreakStats, 'total' | 'runDays' | 'bestDays'> & { runLastDate?: string | null }) | null,
+  today: string,
+): Streak {
   if (!stats || stats.total === 0 || !stats.runLastDate) {
     return {
       state: 'none',
