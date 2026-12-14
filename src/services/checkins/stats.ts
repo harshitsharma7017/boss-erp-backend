@@ -25,3 +25,10 @@ export async function streakFor(memberId: Id, today: string): Promise<Streak> {
   const stats = await CheckInStats.findOne({ memberId }).lean();
   return streakView(stats, today);
 }
+
+/** Rebuilds stats for every member with check-ins (seed, or after a rule change). Idempotent. */
+export async function recomputeAllStats(): Promise<number> {
+  const ids = (await CheckIn.distinct('memberId')) as Types.ObjectId[];
+  for (const id of ids) await recomputeStats(id);
+  return ids.length;
+}

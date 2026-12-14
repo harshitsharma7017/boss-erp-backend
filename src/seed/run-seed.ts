@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
+import type { MediaKind } from '../contract';
 import { hashPassword } from '../lib/password';
 import { CoverRule } from '../models/cover-rule';
+import { CheckIn } from '../models/check-in';
+import { CheckInStats } from '../models/check-in-stats';
+import { GymEventModel } from '../models/event';
+import { recomputeAllStats } from '../services/checkins/stats';
 import { Attendance } from '../models/attendance';
 import { Block } from '../models/block';
 import { BuddyInvite } from '../models/buddy-invite';
@@ -80,6 +85,9 @@ export async function runSeed(
     Report.syncIndexes(),
     Comment.syncIndexes(),
     StoryView.syncIndexes(),
+    CheckIn.syncIndexes(),
+    CheckInStats.syncIndexes(),
+    GymEventModel.syncIndexes(),
   ]);
   const passwordHash = await hashPassword(password); // one shared dev password for every user
   await User.insertMany(f.users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));
@@ -125,6 +133,18 @@ export async function runSeed(
     const { mediaSeed: _s, ...rest } = s;
     stories.push({ ...rest, media: embed(mediaId, img) });
   }
+  const events = [];
+  for (const [i, e] of f.events.entries()) {
+    const { mediaSeed, ...rest } = e;
+    if (mediaSeed === null) {
+      events.push({ ...rest, photo: null });
+      continue;
+    }
+    const img = await copyVariants(store, base[mediaSeed]!, `event/seed/${i + 1}`);
+    const mediaId = oid(KIND.media, ++n);
+    mediaRows.push(mediaRow(mediaId, e.createdBy, 'event', e.clientId, img, now, e._id, null));
+    events.push({ ...rest, photo: embed(mediaId, img) });
+  }
   for (const img of base) await deleteVariants(store, img);
 
   await Media.insertMany(mediaRows);
@@ -132,6 +152,9 @@ export async function runSeed(
   await Comment.insertMany(f.comments);
   await PostLike.insertMany(f.postLikes);
   await Story.insertMany(stories);
+  await GymEventModel.insertMany(events);
+  await CheckIn.insertMany(f.checkIns);
+  await recomputeAllStats();
   // Reports carry the snapshot POST /reports takes; reported photos are held as evidence.
   const embedded = new Map<string, unknown>(
     [...posts, ...staffPosts].map((p) => [String(p._id), p.media[0]]),
@@ -153,7 +176,7 @@ export async function runSeed(
 function mediaRow(
   _id: unknown,
   ownerId: unknown,
-  kind: 'post' | 'story',
+  kind: MediaKind,
   clientId: string,
   img: ProcessedImage,
   createdAt: Date,

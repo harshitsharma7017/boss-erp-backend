@@ -12,6 +12,7 @@ export interface UserFixture {
   gender: 'male' | 'female' | 'other';
   dateOfBirth?: Date;
   womenOnlyVerifiedAt?: Date;
+  rankingOptOut?: boolean;
   status: UserStatus;
 }
 
@@ -51,7 +52,8 @@ export const USERS: UserFixture[] = [
   u(23, 'kabir', 'member', 'Kabir', 'male', '1993-01-22'),
   u(24, 'meera', 'member', 'Meera', 'female', '1990-07-05', true),
   u(25, 'rohan', 'member', 'Rohan', 'male', '2000-11-18'),
-  u(26, 'ishaan', 'member', 'Ishaan', 'male', '1998-02-27'),
+  // Ishaan has left the gym ranking (Profile switch).
+  { ...u(26, 'ishaan', 'member', 'Ishaan', 'male', '1998-02-27'), rankingOptOut: true },
 ];
 
 export const byKey = (key: string): UserFixture => {

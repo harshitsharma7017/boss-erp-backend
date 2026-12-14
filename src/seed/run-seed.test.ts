@@ -15,6 +15,10 @@ import { closeTestDb, connectTestDb, testEnv } from '../test/helpers';
 import { LocalDiskMediaStore } from '../services/media/local-store';
 import { tempMediaDir } from '../test/media-fixtures';
 import { runSeed } from './run-seed';
+import { CheckIn } from '../models/check-in';
+import { GymEventModel } from '../models/event';
+import { myRank } from '../services/checkins/rank';
+import { streakFor } from '../services/checkins/stats';
 
 let store: LocalDiskMediaStore;
 let cleanup: () => Promise<void>;
@@ -48,7 +52,10 @@ describe('runSeed', () => {
     expect(await db.collection('reports').countDocuments()).toBe(3);
     expect(await db.collection('comments').countDocuments()).toBe(30);
     expect(await db.collection('channels').countDocuments()).toBe(4);
-    expect(await db.collection('media').countDocuments()).toBe(131);
+    expect(await db.collection('media').countDocuments()).toBe(132);
+    expect(await db.collection('check_ins').countDocuments()).toBe(85);
+    expect(await db.collection('check_in_stats').countDocuments()).toBe(5);
+    expect(await db.collection('events').countDocuments()).toBe(3);
     expect(await db.collection('postLikes').countDocuments()).toBeGreaterThan(100);
     expect(await User.findOne({ role: 'owner' })).toMatchObject({ firstName: 'Boss' });
   });
@@ -107,5 +114,39 @@ describe('runSeed', () => {
     expect(await Media.countDocuments({ evidenceHold: true })).toBe(2);
     const staff = await Post.findOne({ authorRole: 'owner' }).lean();
     expect(staff?.media).toHaveLength(1);
+  });
+
+  it('seeds the member Home data: streaks, rank, opt-out and events with a real photo', async () => {
+    const now = new Date('2026-12-14T07:30:00Z'); // 13:00 IST
+    await runSeed(store, now);
+    const id = async (firstName: string) => (await User.findOne({ firstName }))!.id as string;
+    const today = '2026-12-14';
+    const aarav = await streakFor(await id('Aarav'), today);
+    expect(aarav).toMatchObject({ state: 'active', current: 18, best: 18, checkedInToday: false });
+    expect(await streakFor(await id('Kabir'), today)).toMatchObject({ state: 'ended', best: 25 });
+    expect((await streakFor(await id('Diya'), today)).state).toBe('none');
+    expect(await myRank(await id('Aarav'), today)).toMatchObject({
+      rank: 2,
+      rankedCount: 4,
+      visits: 18,
+    });
+    expect((await myRank(await id('Ishaan'), today)).status).toBe('opted_out');
+    expect(await CheckIn.countDocuments({ date: today, voidedAt: { $ne: null } })).toBe(1);
+    const hyrox = (await GymEventModel.findOne({ title: 'HYROX Bootcamp' }).lean())!;
+    expect(hyrox).toMatchObject({
+      date: '2026-12-15',
+      startTime: '06:00',
+      endTime: '07:00',
+      location: 'Boss Gandhipark',
+      status: 'scheduled',
+    });
+    const meta = await sharp(await store.get(hyrox.photo!.variants!.medium!.key)).metadata();
+    expect(meta.format).toBe('webp');
+    expect(await Media.findById(hyrox.photo!.mediaId).lean()).toMatchObject({
+      kind: 'event',
+      attachedTo: { type: 'event' },
+    });
+    expect(await GymEventModel.countDocuments({ status: 'cancelled' })).toBe(1);
+    expect(await GymEventModel.countDocuments({ endsAt: { $lte: now } })).toBe(1);
   });
 });

@@ -257,3 +257,29 @@ describe('buddy and feed fixtures', () => {
     for (const u of f.users) expect(text).not.toContain(u.phone.slice(3));
   });
 });
+
+describe('member Home fixtures', () => {
+  it('check-ins are unique per member and day (one voided extra) and never in the future', () => {
+    const live = f.checkIns.filter((c) => !c.voidedAt);
+    const keys = new Set(live.map((c) => `${String(c.memberId)}:${c.date}`));
+    expect(keys.size).toBe(live.length);
+    expect(f.checkIns.filter((c) => c.voidedAt)).toHaveLength(1);
+    for (const c of f.checkIns) expect(c.at.getTime()).toBeLessThanOrEqual(NOW.getTime());
+    expect(f.checkIns.some((c) => String(c.memberId) === String(byKey('diya')._id))).toBe(false);
+  });
+
+  it('Ishaan is the only member out of the ranking', () => {
+    expect(f.users.filter((u) => u.rankingOptOut).map((u) => u.key)).toEqual(['ishaan']);
+  });
+
+  it('events: HYROX tomorrow with a photo, one cancelled, one past, no contact details', () => {
+    expect(f.events.map((e) => [e.title, e.status, e.mediaSeed !== null])).toEqual([
+      ['HYROX Bootcamp', 'scheduled', true],
+      ['Sunday Mobility Class', 'cancelled', false],
+      ['Deadlift Clinic', 'scheduled', false],
+    ]);
+    expect(f.events[0]).toMatchObject({ date: '2026-12-11', startTime: '06:00', endTime: '07:00' });
+    expect(f.events[2]!.endsAt.getTime()).toBeLessThan(NOW.getTime());
+    assertNoPhone(f.events);
+  });
+});

@@ -14,6 +14,8 @@ export const KIND = {
   report: 10,
   media: 11,
   comment: 12,
+  checkIn: 13,
+  event: 14,
 } as const;
 
 export function oid(kind: number, n: number): Types.ObjectId {

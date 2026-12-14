@@ -1,4 +1,6 @@
 import { BLOCKS, BUDDY_PROFILES } from './buddy';
+import { buildCheckIns } from './checkins';
+import { buildEvents } from './events';
 import {
   CHANNELS,
   buildComments,
@@ -32,6 +34,8 @@ export function buildFixtures(now: Date = new Date()) {
     postLikes: buildPostLikes(posts),
     stories: buildStories(now),
     reports: buildReports(now, posts, comments),
+    checkIns: buildCheckIns(now),
+    events: buildEvents(now),
   };
 }
 export type Fixtures = ReturnType<typeof buildFixtures>;
