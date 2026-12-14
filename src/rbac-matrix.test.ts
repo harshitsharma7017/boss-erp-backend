@@ -10,6 +10,7 @@ import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
 import { BuddyProfile } from './models/buddy-profile';
 import { User } from './models/user';
 import { clearBuddy, memberAgent, seedProfile, syncBuddyIndexes } from './test/buddy-helpers';
+import { TODAY, analyzeAs, dietApp, postMeal } from './test/diet-helpers';
 import { createTrainer, seedRosterBasics, send } from './test/roster-helpers';
 import { seedCheckIns, syncCheckInIndexes } from './test/checkin-helpers';
 import {
@@ -187,6 +188,16 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'get', path: '/api/members/me/dashboard', allowed: ['member'] },
   { method: 'get', path: '/api/members/me/preferences', allowed: ['member'] },
   { method: 'patch', path: '/api/members/me/preferences', allowed: ['member'], body: {} },
+  // Diet: members only, own data (no trainer, admin or owner access).
+  { method: 'get', path: '/api/diet/day', allowed: ['member'] },
+  { method: 'post', path: '/api/diet/meals', allowed: ['member'], body: {} },
+  { method: 'put', path: `/api/diet/meals/${ID}`, allowed: ['member'], body: {} },
+  { method: 'delete', path: `/api/diet/meals/${ID}`, allowed: ['member'] },
+  { method: 'post', path: '/api/diet/analyze', allowed: ['member'], body: {} },
+  { method: 'get', path: '/api/diet/goals', allowed: ['member'] },
+  { method: 'put', path: '/api/diet/goals', allowed: ['member'], body: {} },
+  { method: 'post', path: '/api/diet/consent', allowed: ['member'], body: {} },
+  { method: 'delete', path: '/api/diet/consent', allowed: ['member'] },
   { method: 'get', path: '/api/admin/events', allowed: ['owner', 'admin'] },
   { method: 'get', path: `/api/admin/events/${ID}`, allowed: ['owner', 'admin'] },
   { method: 'post', path: '/api/admin/events', allowed: ['owner', 'admin'], body: {} },
@@ -619,6 +630,70 @@ describe('PR-01 no phone or personal data in any member dashboard response', () 
       expect(JSON.stringify(bodies)).not.toContain('IMG_');
     } finally {
       await fa.cleanup();
+    }
+  });
+});
+
+describe('Diet-24 no phone or personal data in any diet response', () => {
+  it('sweeps every diet response with populated data, photos included', async () => {
+    const da = await dietApp();
+    try {
+      const { agent, user } = await eligibleMember(da.app, 'Dietmember');
+      const extraKeys = [
+        'exif',
+        'gps',
+        'originalName',
+        'filename',
+        'key',
+        'path',
+        'clientId',
+        'aiModel',
+        'memberId',
+      ];
+      const bodies: [string, unknown][] = [];
+      const rec = (label: string, res: { status: number; body: unknown }) => {
+        expect(res.status, label).toBeLessThan(300);
+        bodies.push([label, res.body]);
+      };
+      rec(
+        'POST /diet/consent',
+        await send(agent, 'post', '/api/diet/consent', { version: 'diet-ai-v1' }),
+      );
+      const draft = await analyzeAs(agent, await makeJpeg({ w: 900, h: 700, exifGps: true }));
+      rec('POST /diet/analyze', draft);
+      rec(
+        'PUT /diet/meals/:id',
+        await send(agent, 'put', `/api/diet/meals/${draft.body.meal.id}`, {
+          date: TODAY,
+          slot: 'lunch',
+          items: draft.body.meal.items,
+        }),
+      );
+      rec('POST /diet/meals', await postMeal(agent));
+      rec('GET /diet/day', await agent.get('/api/diet/day'));
+      rec('GET /diet/goals', await agent.get('/api/diet/goals'));
+      rec(
+        'PUT /diet/goals',
+        await send(agent, 'put', '/api/diet/goals', {
+          kcal: 2400,
+          proteinG: 150,
+          carbsG: 250,
+          fatG: 70,
+        }),
+      );
+      rec('GET /members/me/dashboard', await agent.get('/api/members/me/dashboard'));
+      rec('DELETE /diet/consent', await send(agent, 'delete', '/api/diet/consent'));
+      const day = bodies.find(([l]) => l === 'GET /diet/day')![1] as {
+        meals: { photo: unknown }[];
+      };
+      expect(day.meals.some((m) => m.photo)).toBe(true);
+      for (const [label, body] of bodies) assertNoPersonalData(body, { path: label, extraKeys });
+      const text = JSON.stringify(bodies);
+      expect(text).not.toContain(user.email);
+      expect(text).not.toContain('fake-model');
+      expect(text).not.toContain('TestCam');
+    } finally {
+      await da.cleanup();
     }
   });
 });
