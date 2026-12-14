@@ -32,6 +32,28 @@ const userSchema = new Schema(
     rankingOptOut: { type: Boolean, default: false, required: true },
     // Profile photo: a Media row of kind 'avatar'. Null means initials.
     avatarMediaId: { type: Schema.Types.ObjectId, ref: 'Media', default: null },
+    // Diet: the member's daily targets. Null means the defaults.
+    nutritionGoals: {
+      type: new Schema(
+        {
+          kcal: { type: Number, required: true },
+          proteinG: { type: Number, required: true },
+          carbsG: { type: Number, required: true },
+          fatG: { type: Number, required: true },
+          updatedAt: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
+    // Diet: agreed to send meal photos to the AI service. Cleared on withdrawal.
+    dietAiConsent: {
+      type: new Schema(
+        { version: { type: String, required: true }, at: { type: Date, required: true } },
+        { _id: false },
+      ),
+      default: null,
+    },
     status: { type: String, enum: USER_STATUSES, default: 'active', required: true },
   },
   {
