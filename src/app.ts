@@ -28,6 +28,7 @@ import { blocksRouter } from './routes/blocks';
 import { buddyRouter } from './routes/buddy';
 import { eventsRouter } from './routes/events';
 import { healthRouter } from './routes/health';
+import { membersRouter } from './routes/members';
 import { notificationsRouter } from './routes/notifications';
 import { pushRouter } from './routes/push';
 import { rbacProbeRouter } from './routes/rbac-probe';
@@ -94,6 +95,7 @@ export function createApp({
   api.use('/attendance', attendanceRouter(ctx));
   api.use('/check-ins', checkInsRouter(ctx));
   api.use('/events', eventsRouter(ctx));
+  api.use('/members', membersRouter(ctx));
   api.use('/requests', requestsRouter(ctx));
   api.use('/notifications', notificationsRouter(env));
   api.use('/push', pushRouter(env));
