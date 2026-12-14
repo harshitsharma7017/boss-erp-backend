@@ -11,6 +11,7 @@ import { BuddyProfile } from './models/buddy-profile';
 import { User } from './models/user';
 import { clearBuddy, memberAgent, seedProfile, syncBuddyIndexes } from './test/buddy-helpers';
 import { createTrainer, seedRosterBasics, send } from './test/roster-helpers';
+import { seedCheckIns, syncCheckInIndexes } from './test/checkin-helpers';
 import {
   createComment,
   createPost,
@@ -175,6 +176,22 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'post', path: '/api/admin/media/upload', allowed: ['owner', 'admin'] },
   { method: 'post', path: '/api/admin/posts', allowed: ['owner', 'admin'], body: {} },
   { method: 'post', path: '/api/admin/stories/challenge', allowed: ['owner', 'admin'], body: {} },
+  // Member dashboard: check-ins, events, rank preference (no trainer access anywhere).
+  { method: 'post', path: '/api/check-ins', allowed: ['member'], body: {} },
+  { method: 'get', path: '/api/check-ins/me', allowed: ['member'] },
+  { method: 'get', path: '/api/check-ins/display-qr', allowed: ['owner', 'admin'] },
+  { method: 'get', path: '/api/check-ins', allowed: ['owner', 'admin'] },
+  { method: 'post', path: `/api/check-ins/${ID}/void`, allowed: ['owner', 'admin'], body: {} },
+  { method: 'get', path: '/api/events', allowed: ['member'] },
+  { method: 'get', path: `/api/events/${ID}`, allowed: ['member'] },
+  { method: 'get', path: '/api/members/me/dashboard', allowed: ['member'] },
+  { method: 'get', path: '/api/members/me/preferences', allowed: ['member'] },
+  { method: 'patch', path: '/api/members/me/preferences', allowed: ['member'], body: {} },
+  { method: 'get', path: '/api/admin/events', allowed: ['owner', 'admin'] },
+  { method: 'get', path: `/api/admin/events/${ID}`, allowed: ['owner', 'admin'] },
+  { method: 'post', path: '/api/admin/events', allowed: ['owner', 'admin'], body: {} },
+  { method: 'patch', path: `/api/admin/events/${ID}`, allowed: ['owner', 'admin'], body: {} },
+  { method: 'post', path: `/api/admin/events/${ID}/cancel`, allowed: ['owner', 'admin'], body: {} },
 ];
 
 let app: Express;
@@ -513,6 +530,91 @@ describe('no phone or personal data in any Sprint 6 community response', () => {
       expect(text('GET /notifications (moderated author)')).toContain('content_moderated');
       expect((reports.body as { reports: unknown[] }).reports.length).toBe(3);
       expect(seen.status).toBe(204);
+      for (const [label, body] of bodies) assertNoPersonalData(body, { path: label, extraKeys });
+      expect(JSON.stringify(bodies)).not.toContain('IMG_');
+    } finally {
+      await fa.cleanup();
+    }
+  });
+});
+
+describe('PR-01 no phone or personal data in any member dashboard response', () => {
+  it('sweeps check-in, event, rank and dashboard responses with populated data', async () => {
+    await clearBuddy();
+    await syncCheckInIndexes();
+    const fa = await feedApp();
+    try {
+      const { agent: aarav, user } = await eligibleMember(fa.app, 'Aarav');
+      await eligibleMember(fa.app, 'Kabir');
+      await createUser('owner');
+      await createUser('admin');
+      const owner = await loginAs(fa.app, 'owner');
+      const admin = await loginAs(fa.app, 'admin');
+      const extraKeys = ['exif', 'gps', 'originalName', 'filename', 'key', 'path', 'clientId'];
+      const bodies: [string, unknown][] = [];
+      const rec = (label: string, res: { status: number; body: unknown }) => {
+        expect(res.status, label).toBeLessThan(300);
+        bodies.push([label, res.body]);
+      };
+
+      await seedCheckIns(user.id, [addDays(todayIst(), -2), addDays(todayIst(), -1)]);
+      const qr = await admin.get('/api/check-ins/display-qr');
+      rec('GET /check-ins/display-qr', qr);
+      rec('POST /check-ins', await send(aarav, 'post', '/api/check-ins', { qr: qr.body.payload }));
+      rec('GET /check-ins/me', await aarav.get('/api/check-ins/me'));
+      const list = await owner.get('/api/check-ins');
+      rec('GET /check-ins', list);
+      const checkInId = (list.body as { items: { id: string }[] }).items[0]!.id;
+      rec(
+        'POST /check-ins/:id/void',
+        await send(owner, 'post', `/api/check-ins/${checkInId}/void`, { reason: 'Test' }),
+      );
+
+      const up = await uploadImage(
+        admin,
+        await makeJpeg({ w: 1600, h: 900, exifGps: true }),
+        'event',
+        {
+          url: '/api/admin/media/upload',
+          filename: 'IMG_home_28.61N.jpg',
+        },
+      );
+      rec('POST /admin/media/upload (event)', up);
+      const created = await send(admin, 'post', '/api/admin/events', {
+        clientId: randomUUID(),
+        title: 'HYROX Bootcamp',
+        date: addDays(todayIst(), 1),
+        startTime: '06:00',
+        endTime: '07:00',
+        location: 'Boss Gandhipark',
+        mediaId: up.body.media.id,
+      });
+      rec('POST /admin/events', created);
+      const eventId = (created.body as { event: { id: string } }).event.id;
+      rec(
+        'PATCH /admin/events/:id',
+        await send(admin, 'patch', `/api/admin/events/${eventId}`, { description: 'Bring water' }),
+      );
+      rec('GET /admin/events', await owner.get('/api/admin/events'));
+      rec('GET /admin/events/:id', await owner.get(`/api/admin/events/${eventId}`));
+      rec('GET /events', await aarav.get('/api/events'));
+      rec('GET /events/:id', await aarav.get(`/api/events/${eventId}`));
+      rec('GET /members/me/dashboard', await aarav.get('/api/members/me/dashboard'));
+      rec('GET /members/me/preferences', await aarav.get('/api/members/me/preferences'));
+      rec(
+        'PATCH /members/me/preferences',
+        await send(aarav, 'patch', '/api/members/me/preferences', { rankingOptOut: true }),
+      );
+      rec(
+        'POST /admin/events/:id/cancel',
+        await send(owner, 'post', `/api/admin/events/${eventId}/cancel`, { reason: 'Rain' }),
+      );
+
+      const dash = bodies.find(([l]) => l === 'GET /members/me/dashboard')![1] as {
+        events: unknown[];
+        rank: { status: string };
+      };
+      expect([dash.events.length, dash.rank.status]).toEqual([1, 'ranked']);
       for (const [label, body] of bodies) assertNoPersonalData(body, { path: label, extraKeys });
       expect(JSON.stringify(bodies)).not.toContain('IMG_');
     } finally {
