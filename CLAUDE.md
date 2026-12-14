@@ -40,3 +40,22 @@ Rules:
   admin). No new environment variables. The trainer wall QR (`BOSS1`, `/attendance/*`) is unchanged.
 - Streaks and ranks come from `check_ins`; `check_in_stats` is a cache rebuilt on every write.
   `npm run job:checkin-stats` rebuilds it for every member (after a seed edit or a rule change).
+- Diet (members' food diary, `docs/diet-plan.md`): photo meal estimates call Google Gemini over plain `fetch`
+  (`src/services/diet/ai/`). Env: `GEMINI_API_KEY` (supplied by the owner in `.env`, server-only, at least 20 chars;
+  never logged, returned or sent in a URL: it goes in the `x-goog-api-key` header and is redacted in logs),
+  `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `DIET_AI_STUB=true` (fixed fake estimates for e2e and scratch
+  stacks only; rejected in production and rejected together with a key). Derived mode: key = `gemini`, stub = `stub`,
+  neither = `off`. Kill switch: unset the key and restart. The app starts, `POST /diet/analyze` answers 503
+  `diet_ai_unavailable`, and manual meal logging keeps working. Use a billing-enabled Google project and restrict the
+  key to the Generative Language API.
+- Tests and e2e never call Gemini: Vitest injects a fake `NutritionAi` (`src/test/diet-helpers.ts`) and
+  `src/test/no-external-ai.ts` makes any fetch to the Google AI hosts fail. Never put a real key in a test or in
+  `.env.example`. Scratch/e2e stack (the empty `GEMINI_API_KEY=` overrides `.env`, because `--env-file` never
+  overrides variables already set):
+  `GEMINI_API_KEY= DIET_AI_STUB=true PORT=4010 MONGODB_URI=mongodb://127.0.0.1:27027/boss_e2e?directConnection=true MEDIA_DIR=.media-e2e npm run dev`
+  (use your own scratch mongod and `MEDIA_DIR`, never the dev ones).
+- Diet retention: meal photos 30 days (the 15-minute media sweep, `expiredMeals`; the meal stays and shows no photo),
+  meal entries 13 months (TTL on `createdAt`), unsaved AI drafts 24 hours (TTL on `draftExpiresAt`), per-day usage
+  counters 90 days. A member's delete removes the photo files at once. Photo estimates are 18+ only and need the
+  one-time `diet-ai-v1` consent; 10 estimates per member per IST day. After pulling this feature, re-seed dev, e2e and
+  staging (`npm run seed`) to get the demo diary.
