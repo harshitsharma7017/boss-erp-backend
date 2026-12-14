@@ -1,4 +1,4 @@
-import { Schema, model, type InferSchemaType } from 'mongoose';
+import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { EVENT_STATUSES } from '../contract';
 import { embeddedMediaSchema } from './embedded-media';
 
@@ -29,4 +29,9 @@ eventSchema.index({ endsAt: 1 });
 eventSchema.index({ createdBy: 1, clientId: 1 }, { unique: true });
 
 export const GymEventModel = model('Event', eventSchema);
-export type EventDoc = InferSchemaType<typeof eventSchema> & { id: string };
+/** A lean event row. */
+export type EventRow = InferSchemaType<typeof eventSchema> & {
+  _id: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+};
