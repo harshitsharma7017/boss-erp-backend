@@ -12,7 +12,7 @@ Rules:
 - `src/contract/` depends only on zod and imports nothing from outside the folder.
   Settings and notification constants live in `src/domain/`.
 - Roster cover, 48-hour and weekly-off logic lives only in the rules engine (here, never in the web app).
-- Never return phone numbers from buddy or feed endpoints. Phone is required for every user; only the user themself and owner/admin (for users they manage) ever receive it (see ../docs/decisions.md, "Phone numbers").
+- Never return phone numbers from member, buddy, feed or event endpoints. Phone is required for every user; only the user themself and owner/admin (for users they manage) ever receive it (see ../docs/decisions.md, "Phone numbers").
 - Sign-in is email + password (argon2id). No public sign-up: staff create users and hand over the
   one-time temporary password. Seeded users share `SEED_PASSWORD` (see `.env.example`).
 - Every task has acceptance criteria in `../docs`; write tests for them.
@@ -34,3 +34,9 @@ Rules:
   workers inline (`RUN_WORKERS=inline`); otherwise `npm run worker` is a separate process.
   `npm run job:missed-sweep` runs the missed-attendance sweep once. `REDIS_URL=redis://127.0.0.1:6379 npm test`
   also runs the BullMQ integration test (skipped without Redis).
+- Member check-in is separate from trainer attendance: members scan a rotating code
+  (`BOSS2`, 30 s steps, accepted for at most 60 s, its own HMAC key derived from `SCAN_QR_SECRET`)
+  shown on the front-desk kiosk, which fetches it from `GET /check-ins/display-qr` (owner and
+  admin). No new environment variables. The trainer wall QR (`BOSS1`, `/attendance/*`) is unchanged.
+- Streaks and ranks come from `check_ins`; `check_in_stats` is a cache rebuilt on every write.
+  `npm run job:checkin-stats` rebuilds it for every member (after a seed edit or a rule change).
