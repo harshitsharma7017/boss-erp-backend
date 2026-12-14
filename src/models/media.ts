@@ -14,7 +14,7 @@ const variant = {
 const mediaSchema = new Schema(
   {
     ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    kind: { type: String, enum: MEDIA_KINDS, required: true },
+    kind: { type: String, enum: [...MEDIA_KINDS, 'avatar'], required: true },
     status: { type: String, enum: MEDIA_STATUSES, default: 'pending', required: true },
     clientId: { type: String, required: true },
     width: { type: Number, required: true },

@@ -4,6 +4,9 @@ export const MAX_UPLOAD_BYTES = IMAGE_UPLOAD_MAX_BYTES;
 /** Decompression-bomb guard. */
 export const MAX_INPUT_PIXELS = 40_000_000;
 export const MIN_SHORT_SIDE = 320;
+/** Profile photos: one square size, and a lower floor than Community photos. */
+export const AVATAR_SIZE = 512;
+export const AVATAR_MIN_SHORT_SIDE = 128;
 
 export const VARIANTS = {
   full: { longSide: 1080 },
@@ -22,6 +25,7 @@ export const ASPECT = {
   post: { min: 4 / 5, max: 1.91 },
   story: { min: 9 / 16, max: 1.91 },
   event: { min: 4 / 5, max: 1.91 },
+  avatar: { min: 1, max: 1 },
 } as const;
 
 export interface Rect {

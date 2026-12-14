@@ -2,9 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { encode } from 'blurhash';
 import sharp, { type Metadata } from 'sharp';
 import type { MediaKind } from '../../contract';
+
+export type ProcessKind = MediaKind | 'avatar';
 import { HttpError } from '../../lib/http-error';
 import {
   ASPECT,
+  AVATAR_MIN_SHORT_SIDE,
+  AVATAR_SIZE,
   BLURHASH_SAMPLE,
   FULL_MAX_BYTES,
   MAX_INPUT_PIXELS,
@@ -40,7 +44,7 @@ const unsupported = (reason: string) =>
     reason,
   });
 
-function newKey(kind: MediaKind, now: Date): string {
+function newKey(kind: ProcessKind, now: Date): string {
   const yyyy = now.getUTCFullYear();
   const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
   return `${kind}/${yyyy}/${mm}/${randomBytes(16).toString('base64url')}`;
@@ -52,7 +56,7 @@ function newKey(kind: MediaKind, now: Date): string {
  */
 export async function processImage(
   input: Buffer,
-  kind: MediaKind,
+  kind: ProcessKind,
   store: MediaStore,
   now: Date,
   log?: { warn: (o: object, m: string) => void },
@@ -80,7 +84,7 @@ export async function processImage(
   const swapped = (meta.orientation ?? 1) >= 5;
   const srcW = swapped ? meta.height : meta.width;
   const srcH = swapped ? meta.width : meta.height;
-  if (Math.min(srcW, srcH) < MIN_SHORT_SIDE) {
+  if (Math.min(srcW, srcH) < (kind === 'avatar' ? AVATAR_MIN_SHORT_SIDE : MIN_SHORT_SIDE)) {
     throw new HttpError(422, 'Photo is too small', 'image_too_small');
   }
 
@@ -89,7 +93,7 @@ export async function processImage(
 
   let encoded: Encoded;
   try {
-    encoded = await encodeVariants(input, opts, rect, log);
+    encoded = await encodeVariants(input, opts, rect, kind === 'avatar', log);
   } catch (e) {
     if (/pixel limit/i.test(String((e as Error).message))) {
       throw new HttpError(422, 'Photo has too many pixels', 'image_too_large');
@@ -113,8 +117,11 @@ export async function processImage(
       medium = await put('medium', mediumBuf, mediumSize.width, mediumSize.height);
       stored.push(medium);
     }
-    const thumb = await put('thumb', thumbBuf, thumbSize, thumbSize);
-    stored.push(thumb);
+    let thumb: StoredVariant = full;
+    if (thumbBuf !== fullBuf) {
+      thumb = await put('thumb', thumbBuf, thumbSize, thumbSize);
+      stored.push(thumb);
+    }
     return {
       width: fullSize.width,
       height: fullSize.height,
@@ -141,6 +148,7 @@ async function encodeVariants(
   input: Buffer,
   opts: { limitInputPixels: number; failOn: 'error' },
   rect: { left: number; top: number; width: number; height: number },
+  avatar: boolean,
   log?: { warn: (o: object, m: string) => void },
 ): Promise<Encoded> {
   // Decode once: rotate, crop, then work from a lossless intermediate. No metadata is kept.
@@ -151,7 +159,11 @@ async function encodeVariants(
     .png({ compressionLevel: 1 })
     .toBuffer();
 
-  const fullSize = fitInside(rect.width, rect.height, VARIANTS.full.longSide);
+  const fullSize = fitInside(
+    rect.width,
+    rect.height,
+    avatar ? AVATAR_SIZE : VARIANTS.full.longSide,
+  );
   const fullBuf = await encodeFull(base, fullSize, log);
   const mediumSize = fitInside(rect.width, rect.height, VARIANTS.medium.longSide);
   const mediumBuf =
@@ -161,11 +173,16 @@ async function encodeVariants(
           .resize(mediumSize.width, mediumSize.height)
           .webp({ quality: MEDIUM_QUALITY })
           .toBuffer();
-  const thumbSize = Math.min(VARIANTS.thumb.size, Math.min(rect.width, rect.height));
-  const thumbBuf = await sharp(base)
-    .resize(thumbSize, thumbSize, { fit: 'cover' })
-    .webp({ quality: THUMB_QUALITY })
-    .toBuffer();
+  // A profile photo is stored at one size: the thumb is the full file.
+  const thumbSize = avatar
+    ? fullSize.width
+    : Math.min(VARIANTS.thumb.size, Math.min(rect.width, rect.height));
+  const thumbBuf = avatar
+    ? fullBuf
+    : await sharp(base)
+        .resize(thumbSize, thumbSize, { fit: 'cover' })
+        .webp({ quality: THUMB_QUALITY })
+        .toBuffer();
 
   const raw = await sharp(base)
     .resize(BLURHASH_SAMPLE, BLURHASH_SAMPLE, { fit: 'inside' })
