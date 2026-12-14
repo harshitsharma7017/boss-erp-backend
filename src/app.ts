@@ -26,6 +26,7 @@ import { adminEventsRouter } from './routes/admin-events';
 import { adminSafetyRouter } from './routes/admin-safety';
 import { blocksRouter } from './routes/blocks';
 import { buddyRouter } from './routes/buddy';
+import { eventsRouter } from './routes/events';
 import { healthRouter } from './routes/health';
 import { notificationsRouter } from './routes/notifications';
 import { pushRouter } from './routes/push';
@@ -92,6 +93,7 @@ export function createApp({
   api.use('/roster', rosterRouter(ctx));
   api.use('/attendance', attendanceRouter(ctx));
   api.use('/check-ins', checkInsRouter(ctx));
+  api.use('/events', eventsRouter(ctx));
   api.use('/requests', requestsRouter(ctx));
   api.use('/notifications', notificationsRouter(env));
   api.use('/push', pushRouter(env));
