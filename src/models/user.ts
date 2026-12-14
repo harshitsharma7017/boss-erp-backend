@@ -28,6 +28,8 @@ const userSchema = new Schema(
     // Set by Community moderation (Sprint 6); read by feed eligibility and visibility.
     feedRestrictedAt: { type: Date, default: null },
     feedRestrictedBy: { type: Schema.Types.ObjectId, default: null },
+    // Members: leave the gym ranking (own rank hidden, not counted for others).
+    rankingOptOut: { type: Boolean, default: false, required: true },
     status: { type: String, enum: USER_STATUSES, default: 'active', required: true },
   },
   {
