@@ -6,13 +6,15 @@ export interface MediaSweepResult {
   orphans: number;
   removed: number;
   expiredStories: number;
+  /** Diet meal photos past their 30 days. The meal entry stays and shows no photo. */
+  expiredMeals: number;
   /** Files that are due but kept for an open report or the evidence retention period. */
   held: number;
 }
 
 /**
  * Deletes files and rows for: uploads never attached to a post or story (older than 24 h),
- * media of removed posts and stories, and story media whose 24 hours are over. Idempotent.
+ * media of removed posts and stories, story media whose 24 hours are over, and Diet meal photos older than 30 days. Idempotent.
  * Media under an open report (evidence hold) or inside its retention period (retainUntil) stays.
  */
 export async function runMediaSweep(
@@ -20,11 +22,18 @@ export async function runMediaSweep(
   deps: { store: MediaStore },
 ): Promise<MediaSweepResult> {
   const cutoff = new Date(now.getTime() - ORPHAN_MEDIA_HOURS * 3_600_000);
-  const result: MediaSweepResult = { orphans: 0, removed: 0, expiredStories: 0, held: 0 };
+  const result: MediaSweepResult = {
+    orphans: 0,
+    removed: 0,
+    expiredStories: 0,
+    expiredMeals: 0,
+    held: 0,
+  };
   const groups: [Exclude<keyof MediaSweepResult, 'held'>, Record<string, unknown>][] = [
     ['orphans', { status: 'pending', createdAt: { $lt: cutoff } }],
     ['removed', { status: 'deleted' }],
     ['expiredStories', { kind: 'story', status: 'attached', expiresAt: { $lte: now } }],
+    ['expiredMeals', { kind: 'meal', status: 'attached', expiresAt: { $lte: now } }],
   ];
   const kept = { $or: [{ evidenceHold: true }, { retainUntil: { $gt: now } }] };
   const free = {

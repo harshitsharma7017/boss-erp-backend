@@ -28,7 +28,7 @@ beforeEach(() => Media.deleteMany({}));
 
 async function mk(opts: {
   status: 'pending' | 'attached' | 'deleted';
-  kind?: 'post' | 'story';
+  kind?: 'post' | 'story' | 'meal';
   createdAt?: Date;
   expiresAt?: Date | null;
 }) {
@@ -67,7 +67,7 @@ describe('runMediaSweep', () => {
     const stale = await mk({ status: 'pending', createdAt: hours(25) });
     const fresh = await mk({ status: 'pending', createdAt: hours(23) });
     const r = await runMediaSweep(now, { store });
-    expect(r).toEqual({ orphans: 1, removed: 0, expiredStories: 0, held: 0 });
+    expect(r).toEqual({ orphans: 1, removed: 0, expiredStories: 0, expiredMeals: 0, held: 0 });
     expect(await Media.findById(stale.row._id)).toBeNull();
     expect(await stale.exists()).toEqual([false, false, false]);
     expect(await Media.findById(fresh.row._id)).not.toBeNull();
@@ -102,6 +102,29 @@ describe('runMediaSweep', () => {
     expect(await live.exists()).toEqual([true, true, true]);
   });
 
+  it('deletes Diet meal photos at expiresAt (30 days), not before, and not pending ones early', async () => {
+    const due = await mk({
+      status: 'attached',
+      kind: 'meal',
+      expiresAt: new Date(now.getTime() - 1),
+    });
+    const later = await mk({
+      status: 'attached',
+      kind: 'meal',
+      expiresAt: new Date(now.getTime() + 1),
+    });
+    const pending = await mk({ status: 'pending', kind: 'meal', createdAt: hours(2) });
+    const r = await runMediaSweep(now, { store });
+    expect(r.expiredMeals).toBe(1);
+    expect(await due.exists()).toEqual([false, false, false]);
+    expect(await later.exists()).toEqual([true, true, true]);
+    expect(await pending.exists()).toEqual([true, true, true]);
+    // An abandoned draft's photo is an orphan after 24 hours.
+    const stale = await mk({ status: 'pending', kind: 'meal', createdAt: hours(25) });
+    expect((await runMediaSweep(now, { store })).orphans).toBe(1);
+    expect(await stale.exists()).toEqual([false, false, false]);
+  });
+
   it('is idempotent: a second run does nothing', async () => {
     await mk({ status: 'pending', createdAt: hours(30) });
     await mk({ status: 'deleted' });
@@ -110,6 +133,7 @@ describe('runMediaSweep', () => {
       orphans: 0,
       removed: 0,
       expiredStories: 0,
+      expiredMeals: 0,
       held: 0,
     });
   });
@@ -126,7 +150,7 @@ describe('runMediaSweep', () => {
     const heldDeleted = await mk({ status: 'deleted' });
     await Media.updateOne({ _id: heldDeleted.row._id }, { evidenceHold: true });
     const r = await runMediaSweep(now, { store });
-    expect(r).toEqual({ orphans: 0, removed: 0, expiredStories: 0, held: 3 });
+    expect(r).toEqual({ orphans: 0, removed: 0, expiredStories: 0, expiredMeals: 0, held: 3 });
     expect(await held.exists()).toEqual([true, true, true]);
     expect(await heldOrphan.exists()).toEqual([true, true, true]);
     expect(await heldDeleted.exists()).toEqual([true, true, true]);
@@ -136,6 +160,7 @@ describe('runMediaSweep', () => {
       orphans: 1,
       removed: 1,
       expiredStories: 1,
+      expiredMeals: 0,
       held: 0,
     });
     expect(await held.exists()).toEqual([false, false, false]);
@@ -155,6 +180,7 @@ describe('runMediaSweep', () => {
       orphans: 0,
       removed: 0,
       expiredStories: 0,
+      expiredMeals: 0,
       held: 2,
     });
     expect(await deleted.exists()).toEqual([true, true, true]);
@@ -163,6 +189,7 @@ describe('runMediaSweep', () => {
       orphans: 0,
       removed: 1,
       expiredStories: 1,
+      expiredMeals: 0,
       held: 0,
     });
     expect(await deleted.exists()).toEqual([false, false, false]);

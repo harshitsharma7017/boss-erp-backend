@@ -10,6 +10,7 @@ import { Media } from './models/media';
 import { User } from './models/user';
 import { assertNoPersonalData } from './test/assert-no-phone';
 import { createUser, loginAs } from './test/auth-helpers';
+import { runMediaSweep } from './jobs/handlers/media-sweep';
 import { createMember } from './test/buddy-helpers';
 import {
   NOW,
@@ -445,5 +446,22 @@ describe('consent endpoints (Diet-14)', () => {
       expect((await postMeal(agent)).status).toBe(201);
       expect((await day(agent)).body.ai).toMatchObject({ eligible: false, reason });
     }
+  });
+});
+
+describe('retention (Diet-18)', () => {
+  it('the sweep removes the photo at expiresAt and the meal then shows no photo', async () => {
+    const { user, agent } = await eligibleMember(ctx.app, 'Aarav');
+    const expiresAt = new Date(NOW.getTime() + 30 * 86_400_000);
+    const photo = await seedMealPhoto(user._id, ctx.store, { status: 'attached', expiresAt });
+    await seedMeals(user._id, [{ photoMediaId: photo._id }]);
+    expect((await day(agent)).body.meals[0].photo).not.toBeNull();
+    await runMediaSweep(new Date(expiresAt.getTime() - 1000), { store: ctx.store });
+    expect(await exists(photo.variants!.full!.key)).toBe(true);
+    await runMediaSweep(expiresAt, { store: ctx.store });
+    expect(await exists(photo.variants!.full!.key)).toBe(false);
+    const meals = (await day(agent)).body.meals;
+    expect(meals).toHaveLength(1);
+    expect(meals[0].photo).toBeNull();
   });
 });

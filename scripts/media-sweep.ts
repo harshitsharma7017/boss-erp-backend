@@ -9,6 +9,6 @@ const r = await runMediaSweep(new Date(), {
   store: new LocalDiskMediaStore(env.MEDIA_DIR, env.mediaPublicBase),
 });
 console.log(
-  `Media sweep: ${r.orphans} orphan(s), ${r.removed} removed, ${r.expiredStories} expired story file set(s).`,
+  `Media sweep: ${r.orphans} orphan(s), ${r.removed} removed, ${r.expiredStories} expired story file set(s), ${r.expiredMeals} expired meal photo(s).`,
 );
 await disconnectDb();
