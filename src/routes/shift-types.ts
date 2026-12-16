@@ -15,6 +15,7 @@ import {
 } from '../contract';
 import type { AppContext } from '../context';
 import { todayIst } from '../domain/roster-rules';
+import { escapeRegex } from '../domain/text/escape-regex';
 import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
 import { requireAuth, requireRole } from '../middleware/auth';
@@ -70,7 +71,7 @@ export function shiftTypesRouter({ env, notifier }: AppContext): Router {
     const input = createShiftTypeRequestSchema.parse(req.body);
     const clash = await ShiftType.exists({
       active: true,
-      name: { $regex: `^${input.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+      name: { $regex: `^${escapeRegex(input.name)}$`, $options: 'i' },
     });
     if (clash) throw HttpError.conflict('A shift type with that name already exists');
     const code = `X_${randomBytes(6)
