@@ -7,6 +7,7 @@ import { addDays, todayIst } from './domain/roster-rules';
 import { assertNoPersonalData, assertNoPhone } from './test/assert-no-phone';
 import { csrfToken, createUser, loginAs, type TestRole } from './test/auth-helpers';
 import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
+import { AuditLog } from './models/audit-log';
 import { BuddyProfile } from './models/buddy-profile';
 import { User } from './models/user';
 import { clearBuddy, memberAgent, seedProfile, syncBuddyIndexes } from './test/buddy-helpers';
@@ -35,6 +36,8 @@ interface Endpoint {
   path: string;
   allowed: TestRole[];
   body?: object;
+  /** Staff-only inquiry routes: the only responses allowed to carry a phone (skipped by the phone sweep). */
+  phoneOk?: boolean;
 }
 
 // S-01: every Sprint 2 endpoint against every role, anonymous and missing CSRF.
@@ -203,6 +206,37 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'post', path: '/api/admin/events', allowed: ['owner', 'admin'], body: {} },
   { method: 'patch', path: `/api/admin/events/${ID}`, allowed: ['owner', 'admin'], body: {} },
   { method: 'post', path: `/api/admin/events/${ID}/cancel`, allowed: ['owner', 'admin'], body: {} },
+  // Inquiries: owner and admin only (DELETE is owner only). Phone and email stay in these responses.
+  { method: 'get', path: '/api/admin/inquiries', allowed: ['owner', 'admin'], phoneOk: true },
+  { method: 'get', path: '/api/admin/inquiries/due-count', allowed: ['owner', 'admin'] },
+  { method: 'get', path: `/api/admin/inquiries/${ID}`, allowed: ['owner', 'admin'], phoneOk: true },
+  { method: 'post', path: '/api/admin/inquiries', allowed: ['owner', 'admin'], body: {} },
+  { method: 'patch', path: `/api/admin/inquiries/${ID}`, allowed: ['owner', 'admin'], body: {} },
+  {
+    method: 'post',
+    path: `/api/admin/inquiries/${ID}/follow-ups`,
+    allowed: ['owner', 'admin'],
+    body: {},
+  },
+  {
+    method: 'post',
+    path: `/api/admin/inquiries/${ID}/lose`,
+    allowed: ['owner', 'admin'],
+    body: {},
+  },
+  {
+    method: 'post',
+    path: `/api/admin/inquiries/${ID}/enroll`,
+    allowed: ['owner', 'admin'],
+    body: {},
+  },
+  {
+    method: 'post',
+    path: `/api/admin/inquiries/${ID}/link`,
+    allowed: ['owner', 'admin'],
+    body: {},
+  },
+  { method: 'delete', path: `/api/admin/inquiries/${ID}`, allowed: ['owner'] },
 ];
 
 let app: Express;
@@ -269,7 +303,7 @@ describe('no phone numbers in any Sprint 2 read response', () => {
       swapWithId: trainer.id,
       reason: 'wedding',
     });
-    for (const e of ENDPOINTS.filter((x) => x.method === 'get')) {
+    for (const e of ENDPOINTS.filter((x) => x.method === 'get' && !x.phoneOk)) {
       for (const role of e.allowed) {
         const res = await agents[role].get(e.path);
         assertNoPhone(res.body, `${role} ${e.path}`);
@@ -694,6 +728,156 @@ describe('Diet-24 no phone or personal data in any diet response', () => {
       expect(text).not.toContain('TestCam');
     } finally {
       await da.cleanup();
+    }
+  });
+});
+
+describe('INQ-16 inquiry data never leaks', () => {
+  it('keeps inquiry names, phones, emails and notes inside /admin/inquiries and out of audit rows', async () => {
+    await clearBuddy();
+    await seedChannels();
+    const fa = await feedApp();
+    try {
+      const { agent: memberAgentX } = await eligibleMember(fa.app, 'Aarav');
+      const memberAgentY = (await eligibleMember(fa.app, 'Kabir')).agent;
+      await createUser('owner');
+      await createUser('admin');
+      await createUser('trainer');
+      const owner = await loginAs(fa.app, 'owner');
+      const admin = await loginAs(fa.app, 'admin');
+      const trainer = await loginAs(fa.app, 'trainer');
+      const day = addDays(todayIst(), 3);
+      const base = '/api/admin/inquiries';
+
+      const markers = {
+        names: [
+          'Quillfeather Aster',
+          'Quillfeather Bram',
+          'Quillfeather Cato',
+          'Quillfeather Dune',
+        ],
+        phones: ['+919000700001', '+919000700002', '+919000700003'],
+        emails: ['aster.lead@leads.example', 'bram.lead@leads.example'],
+        notes: ['mm-secret-note', 'mm-followup-note', 'mm-lost-note', 'mm-edit-note'],
+      };
+      const lead = (over: object) => ({
+        clientId: randomUUID(),
+        source: 'walk_in',
+        followUpOn: day,
+        ...over,
+      });
+      const a = await send(
+        admin,
+        'post',
+        base,
+        lead({
+          name: markers.names[0],
+          phone: markers.phones[0],
+          email: markers.emails[0],
+          dateOfBirth: '1991-02-03',
+          notes: markers.notes[0],
+        }),
+      );
+      const b = await send(
+        owner,
+        'post',
+        base,
+        lead({ name: markers.names[1], phone: markers.phones[1], email: markers.emails[1] }),
+      );
+      const c = await send(
+        admin,
+        'post',
+        base,
+        lead({ name: markers.names[2], phone: markers.phones[2] }),
+      );
+      const d = await send(
+        admin,
+        'post',
+        base,
+        lead({ name: markers.names[3], phone: '+919000700009' }),
+      );
+      for (const r of [a, b, c, d]) expect(r.status).toBe(201);
+      const id = (r: { body: { inquiry: { id: string } } }) => r.body.inquiry.id;
+      await send(admin, 'patch', `${base}/${id(a)}`, { notes: markers.notes[3] });
+      await send(admin, 'post', `${base}/${id(a)}/follow-ups`, {
+        note: markers.notes[1],
+        nextFollowUpOn: addDays(day, 1),
+      });
+      await send(owner, 'post', `${base}/${id(b)}/lose`, {
+        reason: 'price',
+        note: markers.notes[2],
+      });
+      const enrolled = await send(admin, 'post', `${base}/${id(c)}/enroll`, {
+        email: 'member.cato@gym.example',
+        firstName: 'Cato',
+        phone: '+919000700004',
+        gender: 'male',
+        dateOfBirth: '1990-01-01',
+      });
+      expect(enrolled.status).toBe(201);
+
+      // Sanity: staff do see the data on the inquiry endpoints, so the sweep below is not vacuous.
+      const list = JSON.stringify((await admin.get(`${base}?view=open`)).body);
+      expect(list).toContain(markers.phones[0]);
+      expect(list).toContain(markers.emails[0]);
+
+      const agentsByRole: Record<TestRole, Agent> = {
+        owner,
+        admin,
+        trainer,
+        member: memberAgentX,
+      };
+      const leaks = [...markers.names, ...markers.phones, ...markers.emails, ...markers.notes].map(
+        (m) => [m, m.replace('+91', '')] as const,
+      );
+      const scan = (label: string, text: string) => {
+        for (const forms of leaks) {
+          for (const m of forms) expect(text, `${label} leaks ${m}`).not.toContain(m);
+        }
+      };
+      // Every GET outside /admin/inquiries, as every role that may call it.
+      for (const e of ENDPOINTS.filter(
+        (x) => x.method === 'get' && !x.path.includes('/inquiries'),
+      )) {
+        for (const role of e.allowed) {
+          scan(`${role} GET ${e.path}`, (await agentsByRole[role].get(e.path)).text);
+        }
+      }
+      // The second member, the staff Users screen and the dashboard.
+      for (const path of [
+        '/api/feed',
+        '/api/notifications',
+        '/api/buddy/top-match',
+        '/api/events',
+      ]) {
+        scan(`member2 GET ${path}`, (await memberAgentY.get(path)).text);
+      }
+      scan('owner GET /api/users', (await owner.get('/api/users')).text);
+      // due-count is a bare number; trainers and members cannot reach any inquiry route.
+      for (const agent of [trainer, memberAgentX]) {
+        expect((await agent.get(base)).status).toBe(403);
+        expect((await agent.get(`${base}/${id(a)}`)).status).toBe(403);
+      }
+
+      // Audit rows hold ids, field names and reasons only.
+      const rows = await AuditLog.find({ action: /^inquiry\./ }).lean();
+      expect(rows.map((r) => r.action).sort()).toEqual([
+        'inquiry.create',
+        'inquiry.create',
+        'inquiry.create',
+        'inquiry.create',
+        'inquiry.enroll',
+        'inquiry.lose',
+        'inquiry.update',
+      ]);
+      const text = JSON.stringify(rows);
+      scan('audit rows', text);
+      expect(text).not.toContain('1991-02-03');
+      expect(text).not.toMatch(/@/);
+      expect(text).not.toMatch(/9\d{9}/);
+      expect(text).not.toContain(enrolled.body.temporaryPassword);
+    } finally {
+      await fa.cleanup();
     }
   });
 });
