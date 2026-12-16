@@ -52,5 +52,11 @@ export const AUDIT_ACTIONS = [
   'member.ranking_preference',
   'diet.ai_consent',
   'diet.ai_consent_withdraw',
+  'inquiry.create',
+  'inquiry.update',
+  'inquiry.lose',
+  'inquiry.enroll',
+  'inquiry.link',
+  'inquiry.delete',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

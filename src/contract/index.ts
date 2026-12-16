@@ -16,3 +16,4 @@ export * from './schemas/checkins';
 export * from './schemas/events';
 export * from './schemas/dashboard';
 export * from './schemas/diet';
+export * from './schemas/inquiries';

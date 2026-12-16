@@ -67,6 +67,16 @@ import {
   myRankSchema,
   streakSchema,
   voidCheckInSchema,
+  addFollowUpSchema,
+  createInquirySchema,
+  enrollInquirySchema,
+  inquiriesQuerySchema,
+  inquiryListItemSchema,
+  inquirySchema,
+  linkInquirySchema,
+  loseInquirySchema,
+  updateInquirySchema,
+  INQUIRY_SEARCH,
 } from './index';
 
 const minutes = (t: string) => {
@@ -590,5 +600,73 @@ describe('diet contract', () => {
     expect(dietDaySchema.shape).not.toHaveProperty('phone');
     expect(AUDIT_ACTIONS).toContain('diet.ai_consent');
     expect(AUDIT_ACTIONS).toContain('diet.ai_consent_withdraw');
+  });
+});
+
+describe('inquiries', () => {
+  const create = {
+    clientId: '6f1b6f4e-2d3c-4f57-8c6e-3a5d2d8a9b10',
+    name: 'Ananya',
+    phone: '+919000100001',
+    source: 'walk_in',
+    followUpOn: '2026-12-20',
+  };
+
+  it('createInquirySchema needs name, +91 mobile, source and a follow-up date', () => {
+    const ok = createInquirySchema.parse(create);
+    expect(ok.notes).toBe('');
+    for (const key of ['name', 'phone', 'source', 'followUpOn', 'clientId']) {
+      expect(createInquirySchema.safeParse({ ...create, [key]: undefined }).success).toBe(false);
+    }
+    expect(createInquirySchema.safeParse({ ...create, phone: '+14155550100' }).success).toBe(false);
+    expect(createInquirySchema.safeParse({ ...create, followUpOn: '2026-02-30' }).success).toBe(
+      false,
+    );
+    expect(createInquirySchema.safeParse({ ...create, notes: 'x'.repeat(501) }).success).toBe(
+      false,
+    );
+    expect(createInquirySchema.safeParse({ ...create, email: 'A@B.co' }).data?.email).toBe(
+      'a@b.co',
+    );
+  });
+
+  it('updateInquirySchema needs one key and lets optional fields be cleared', () => {
+    expect(updateInquirySchema.safeParse({}).success).toBe(false);
+    expect(updateInquirySchema.safeParse({ email: null, goal: null }).success).toBe(true);
+    expect(updateInquirySchema.safeParse({ followUpOn: null }).success).toBe(false);
+    expect(updateInquirySchema.safeParse({ clientId: create.clientId }).success).toBe(false);
+  });
+
+  it('bounds the query, follow-up, lose and link inputs', () => {
+    expect(inquiriesQuerySchema.parse({}).view).toBe('due');
+    expect(inquiriesQuerySchema.safeParse({ q: 'a' }).success).toBe(false);
+    expect(inquiriesQuerySchema.safeParse({ q: 'x'.repeat(INQUIRY_SEARCH.max + 1) }).success).toBe(
+      false,
+    );
+    expect(inquiriesQuerySchema.safeParse({ view: 'all' }).success).toBe(false);
+    expect(addFollowUpSchema.safeParse({ note: ' ', nextFollowUpOn: '2026-12-20' }).success).toBe(
+      false,
+    );
+    expect(loseInquirySchema.safeParse({ reason: 'mood' }).success).toBe(false);
+    expect(loseInquirySchema.safeParse({ reason: 'price', note: 'x'.repeat(201) }).success).toBe(
+      false,
+    );
+    expect(linkInquirySchema.safeParse({}).success).toBe(false);
+  });
+
+  it('enrol uses the Staff Directory rules without a role', () => {
+    const body = { email: 'a@boss.test', firstName: 'Ananya', phone: '+919000100001' };
+    expect(enrollInquirySchema.safeParse(body).success).toBe(true);
+    expect(enrollInquirySchema.parse({ ...body, role: 'admin' })).not.toHaveProperty('role');
+    expect(enrollInquirySchema.safeParse({ ...body, email: 'nope' }).success).toBe(false);
+  });
+
+  it('keeps public and member shapes free of inquiry contact fields, and audits it', () => {
+    expect(inquirySchema.shape).toHaveProperty('phone');
+    expect(inquiryListItemSchema.shape).toHaveProperty('email');
+    expect(inquirySchema.shape.createdBy.shape).not.toHaveProperty('email');
+    for (const a of ['create', 'update', 'lose', 'enroll', 'link', 'delete']) {
+      expect(AUDIT_ACTIONS).toContain(`inquiry.${a}`);
+    }
   });
 });
