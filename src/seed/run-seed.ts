@@ -185,6 +185,7 @@ export async function runSeed(
   await Story.insertMany(stories);
   await GymEventModel.insertMany(events);
   await MealLog.insertMany(meals);
+  await Inquiry.insertMany(f.inquiries);
   await CheckIn.insertMany(f.checkIns);
   await recomputeAllStats();
   // Reports carry the snapshot POST /reports takes; reported photos are held as evidence.

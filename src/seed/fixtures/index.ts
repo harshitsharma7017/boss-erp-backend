@@ -1,6 +1,7 @@
 import { BLOCKS, BUDDY_PROFILES } from './buddy';
 import { buildCheckIns } from './checkins';
 import { buildEvents } from './events';
+import { buildInquiries } from './inquiries';
 import { buildMeals } from './diet';
 import {
   CHANNELS,
@@ -38,6 +39,7 @@ export function buildFixtures(now: Date = new Date()) {
     checkIns: buildCheckIns(now),
     events: buildEvents(now),
     meals: buildMeals(now),
+    inquiries: buildInquiries(now),
   };
 }
 export type Fixtures = ReturnType<typeof buildFixtures>;

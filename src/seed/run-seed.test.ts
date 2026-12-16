@@ -17,6 +17,7 @@ import { tempMediaDir } from '../test/media-fixtures';
 import { runSeed } from './run-seed';
 import { CheckIn } from '../models/check-in';
 import { GymEventModel } from '../models/event';
+import { Inquiry } from '../models/inquiry';
 import { MealLog } from '../models/meal-log';
 import { daySummary } from '../services/diet/summary';
 import { myRank } from '../services/checkins/rank';
@@ -58,6 +59,7 @@ describe('runSeed', () => {
     expect(await db.collection('check_ins').countDocuments()).toBe(85);
     expect(await db.collection('check_in_stats').countDocuments()).toBe(5);
     expect(await db.collection('events').countDocuments()).toBe(3);
+    expect(await db.collection('inquiries').countDocuments()).toBe(6);
     expect(await db.collection('postLikes').countDocuments()).toBeGreaterThan(100);
     expect(await User.findOne({ role: 'owner' })).toMatchObject({ firstName: 'Boss' });
   }, 120_000); // two full seeds through the image pipeline; slow when the suite runs in parallel
@@ -181,4 +183,35 @@ describe('runSeed', () => {
     });
     expect(await MealLog.countDocuments({ memberId: await id('Diya') })).toBe(0);
   });
+});
+
+describe('runSeed inquiries (INQ-20)', () => {
+  it('seeds six inquiries with a due count of 2, the Kabir match, and the indexes', async () => {
+    const now = new Date('2026-12-14T07:30:00Z'); // 13:00 IST
+    await runSeed(store, now, 'Seed-Password-1');
+    expect(await Inquiry.countDocuments()).toBe(6);
+    const indexes = await Inquiry.collection.indexes();
+    expect(indexes.some((i) => i.expireAfterSeconds === 0 && i.key.purgeAt === 1)).toBe(true);
+    expect(indexes.some((i) => i.unique && i.partialFilterExpression?.open === true)).toBe(true);
+
+    const app = createApp({ env: testEnv(), clock: () => now });
+    const agent = request.agent(app);
+    expect((await login(agent, 'owner@boss.local', 'Seed-Password-1')).status).toBe(200);
+    expect((await agent.get('/api/admin/inquiries/due-count')).body).toEqual({ count: 2 });
+    const due = (await agent.get('/api/admin/inquiries?view=due')).body.inquiries;
+    expect(due.map((i: { name: string; due: string }) => [i.name, i.due])).toEqual([
+      ['Karan', 'overdue'],
+      ['Ananya', 'today'],
+    ]);
+    const open = (await agent.get('/api/admin/inquiries?view=open')).body.inquiries;
+    expect(open).toHaveLength(4);
+    const kabir = open.find((i: { name: string }) => i.name === 'Kabir S.');
+    const detail = (await agent.get(`/api/admin/inquiries/${kabir.id}`)).body.inquiry;
+    expect(detail.match).toMatchObject({ firstName: 'Kabir' });
+    const enrolled = (await agent.get('/api/admin/inquiries?view=enrolled')).body.inquiries;
+    expect(enrolled).toHaveLength(1);
+    const aarav = (await agent.get(`/api/admin/inquiries/${enrolled[0].id}`)).body.inquiry;
+    expect(aarav.member).toMatchObject({ firstName: 'Aarav' });
+    expect((await agent.get('/api/admin/inquiries?view=lost')).body.inquiries).toHaveLength(1);
+  }, 120_000);
 });

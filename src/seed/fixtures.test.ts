@@ -315,3 +315,62 @@ describe('diet fixtures', () => {
     expect(early.every((m) => m.createdAt <= new Date('2026-12-14T02:00:00Z'))).toBe(true);
   });
 });
+
+describe('inquiry fixtures (INQ-20)', () => {
+  const now = new Date('2026-12-14T07:30:00Z'); // 13:00 IST, Monday
+  const inquiries = buildFixtures(now).inquiries;
+  const by = (name: string) => inquiries.find((i) => i.name === name)!;
+
+  it('has six inquiries: two open and due, one later, one lost, one enrolled, one match', () => {
+    expect(inquiries.map((i) => [i.name, i.status])).toEqual([
+      ['Ananya', 'new'],
+      ['Karan', 'follow_up'],
+      ['Sneha', 'follow_up'],
+      ['Vivek', 'lost'],
+      ['Aarav', 'enrolled'],
+      ['Kabir S.', 'new'],
+    ]);
+    const due = inquiries.filter(
+      (i) => i.open && i.followUpOn! <= new Date('2026-12-14T00:00:00Z'),
+    );
+    expect(due.map((i) => i.name)).toEqual(['Ananya', 'Karan']);
+    expect(by('Ananya').followUpOn).toEqual(new Date('2026-12-14T00:00:00Z'));
+    expect(by('Karan').followUpOn).toEqual(new Date('2026-12-12T00:00:00Z'));
+    expect(by('Karan').followUps).toHaveLength(2);
+    expect(by('Sneha').followUpOn).toEqual(new Date('2026-12-17T00:00:00Z'));
+    expect(by('Kabir S.').followUpOn).toEqual(new Date('2026-12-15T00:00:00Z'));
+  });
+
+  it('keeps `open` in step with the status and gives every open inquiry a date and a mobile', () => {
+    for (const i of inquiries) {
+      expect(i.open).toBe(i.status === 'new' || i.status === 'follow_up');
+      expect(i.followUpOn !== null).toBe(i.open);
+      expect(i.phone !== null).toBe(i.open || i.status === 'lost');
+    }
+    const phones = inquiries.filter((i) => i.open).map((i) => i.phone);
+    expect(new Set(phones).size).toBe(phones.length);
+  });
+
+  it("Kabir S. uses seeded member Kabir's mobile; the others are fake +9190001000NN numbers", () => {
+    expect(by('Kabir S.').phone).toBe(byKey('kabir').phone);
+    for (const i of inquiries.filter((x) => x.name !== 'Kabir S.' && x.phone)) {
+      expect(i.phone).toMatch(/^\+9190001000\d\d$/);
+    }
+  });
+
+  it('lost has a reason and a purge date 180 days out; enrolled is linked with contact cleared', () => {
+    const lost = by('Vivek');
+    expect(lost).toMatchObject({ lostReason: 'price', followUpOn: null });
+    expect(lost.purgeAt!.getTime() - lost.closedAt!.getTime()).toBe(180 * 86_400_000);
+    const enrolled = by('Aarav');
+    expect(enrolled.userId).toEqual(byKey('aarav')._id);
+    expect(enrolled).toMatchObject({ phone: null, email: null, gender: null, dateOfBirth: null });
+    expect(enrolled.purgeAt).toBeNull();
+  });
+
+  it('is dated relative to the seed day', () => {
+    const later = buildFixtures(new Date('2027-01-20T07:30:00Z')).inquiries;
+    expect(later[0]!.followUpOn).toEqual(new Date('2027-01-20T00:00:00Z'));
+    expect(later[1]!.followUpOn).toEqual(new Date('2027-01-18T00:00:00Z'));
+  });
+});
