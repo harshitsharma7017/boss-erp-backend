@@ -9,6 +9,7 @@ import {
   isOpen,
   purgeAtFor,
   searchFilter,
+  statusFields,
   statusAfterFollowUp,
 } from './rules';
 
@@ -60,6 +61,15 @@ describe('transitions', () => {
       false,
       false,
     ]);
+  });
+});
+
+describe('statusFields', () => {
+  it('returns open true only for new and follow_up', () => {
+    expect(statusFields('new')).toEqual({ status: 'new', open: true });
+    expect(statusFields('follow_up')).toEqual({ status: 'follow_up', open: true });
+    expect(statusFields('enrolled')).toEqual({ status: 'enrolled', open: false });
+    expect(statusFields('lost')).toEqual({ status: 'lost', open: false });
   });
 });
 

@@ -22,6 +22,12 @@ export class InquiryClosedError extends Error {
 export const isOpen = (status: InquiryStatus): boolean =>
   status === 'new' || status === 'follow_up';
 
+/** The only way to write a status: keeps the stored `open` flag in step with it. */
+export const statusFields = (status: InquiryStatus): { status: InquiryStatus; open: boolean } => ({
+  status,
+  open: isOpen(status),
+});
+
 /** Dates are IST calendar days, YYYY-MM-DD: today <= date <= today + 365. */
 export function followUpDateAllowed(date: string, todayIst: string): boolean {
   return date >= todayIst && date <= addDays(todayIst, INQUIRY_FOLLOW_UP_MAX_DAYS);

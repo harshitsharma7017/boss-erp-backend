@@ -5,6 +5,7 @@ import { CoverRule } from '../models/cover-rule';
 import { CheckIn } from '../models/check-in';
 import { CheckInStats } from '../models/check-in-stats';
 import { GymEventModel } from '../models/event';
+import { Inquiry } from '../models/inquiry';
 import { recomputeAllStats } from '../services/checkins/stats';
 import { Attendance } from '../models/attendance';
 import { Block } from '../models/block';
@@ -93,6 +94,7 @@ export async function runSeed(
     GymEventModel.syncIndexes(),
     MealLog.syncIndexes(),
     DietAiUsage.syncIndexes(),
+    Inquiry.syncIndexes(),
   ]);
   const passwordHash = await hashPassword(password); // one shared dev password for every user
   await User.insertMany(f.users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));
