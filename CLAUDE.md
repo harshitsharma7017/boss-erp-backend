@@ -59,3 +59,11 @@ Rules:
   counters 90 days. A member's delete removes the photo files at once. Photo estimates are 18+ only and need the
   one-time `diet-ai-v1` consent; 10 estimates per member per IST day. After pulling this feature, re-seed dev, e2e and
   staging (`npm run seed`) to get the demo diary.
+- Inquiries (front-desk leads, `docs/inquiry-plan.md`): owner and admin only (`/admin/inquiries/*`; only the owner may
+  `DELETE`). An inquiry's phone, email, DOB and notes are returned only by those endpoints, never by member, buddy, feed,
+  event, dashboard or notification endpoints, and never written to audit rows or logs (audit rows hold ids, field names
+  and reasons only). Enrolling creates a member through the shared user-creation service
+  (`src/services/users/create-user.ts`) in one transaction with closing the inquiry; the temporary password exists only
+  in the enrol response. Lost inquiries are deleted by a TTL index 180 days after they are marked lost (no job), and
+  enrolled inquiries lose their contact fields. There are no reminders: the nav shows `GET /admin/inquiries/due-count`.
+  After pulling this feature, re-seed dev, e2e and staging (`npm run seed`) to get the six demo inquiries.
