@@ -1,59 +1,19 @@
 import { Router } from 'express';
 import mongoose, { isValidObjectId } from 'mongoose';
-import {
-  createUserSchema,
-  updateMemberDetailsSchema,
-  userListItemSchema,
-  type Role,
-} from '../contract';
+import { createUserSchema, updateMemberDetailsSchema, type Role } from '../contract';
 import type { AppContext } from '../context';
 import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
 import { generateTemporaryPassword, hashPassword } from '../lib/password';
+import { canManage } from '../domain/users/manage';
 import { requireAuth, requireRole, type AuthUser } from '../middleware/auth';
 import { buddyEligibility } from '../domain/buddy';
 import { todayIst } from '../domain/roster-rules';
 import { BuddyProfile } from '../models/buddy-profile';
 import { User } from '../models/user';
 import { removeFromBuddy } from '../services/buddy/cascade';
-
-/** Which roles each staff role may create, reset, suspend or activate. Nobody manages an owner. */
-const MANAGES: Partial<Record<Role, readonly Role[]>> = {
-  owner: ['admin', 'trainer', 'member'],
-  admin: ['trainer', 'member'],
-};
-
-const canManage = (actor: Role, target: Role) => !!MANAGES[actor]?.includes(target);
-
-/** Phone goes only to owner/admin, and only for users they manage or themselves. */
-function toListItem(
-  u: InstanceType<typeof User>,
-  actor?: { id: string; role: Role },
-  optedIn = false,
-) {
-  const visible = !!actor && (u.id === actor.id || canManage(actor.role, u.role));
-  return userListItemSchema.parse({
-    id: u.id,
-    firstName: u.firstName,
-    email: u.email,
-    phone: visible ? (u.phone ?? null) : null,
-    role: u.role,
-    status: u.status,
-    mustChangePassword: u.mustChangePassword,
-    createdAt: u.createdAt.toISOString(),
-    memberDetails:
-      actor && u.role === 'member' && canManage(actor.role, u.role)
-        ? {
-            gender: u.gender ?? null,
-            dateOfBirth: u.dateOfBirth ? u.dateOfBirth.toISOString().slice(0, 10) : null,
-            womenOnlyVerified: !!u.womenOnlyVerifiedAt,
-            buddyRestricted: !!u.buddyRestrictedAt,
-            buddyOptedIn: optedIn,
-            feedRestrictedAt: u.feedRestrictedAt ? u.feedRestrictedAt.toISOString() : null,
-          }
-        : null,
-  });
-}
+import { createUserAccount, issueTemporaryPassword } from '../services/users/create-user';
+import { userListItem } from '../services/users/dto';
 
 export function usersRouter(ctx: AppContext): Router {
   const { env } = ctx;
@@ -73,36 +33,15 @@ export function usersRouter(ctx: AppContext): Router {
     const opted = new Set(
       (await BuddyProfile.find({}, { memberId: 1 }).lean()).map((p) => p.memberId.toString()),
     );
-    res.json({ users: users.map((u) => toListItem(u, req.user!, opted.has(u.id))) });
+    res.json({ users: users.map((u) => userListItem(u, req.user!, opted.has(u.id))) });
   });
 
   router.post('/', async (req, res) => {
     const actor = req.user!;
     const input = createUserSchema.parse(req.body);
-    if (!canManage(actor.role, input.role)) throw HttpError.forbidden();
-
-    const temporaryPassword = generateTemporaryPassword();
-    let user;
-    try {
-      user = await User.create({
-        ...input,
-        passwordHash: await hashPassword(temporaryPassword),
-        mustChangePassword: true,
-      });
-    } catch (err) {
-      if ((err as { code?: number }).code === 11000) {
-        throw HttpError.conflict('A user with that email or phone already exists');
-      }
-      throw err;
-    }
-    await audit({
-      actorId: actor.id,
-      action: 'user.create',
-      entity: 'user',
-      entityId: user.id,
-      after: { email: user.email, role: user.role, firstName: user.firstName },
-    });
-    res.status(201).json({ user: toListItem(user, actor), temporaryPassword });
+    const { temporaryPassword, passwordHash } = await issueTemporaryPassword();
+    const user = await createUserAccount(actor, input, passwordHash);
+    res.status(201).json({ user: userListItem(user, actor), temporaryPassword });
   });
 
   router.post('/:id/reset-password', async (req, res) => {
@@ -138,7 +77,7 @@ export function usersRouter(ctx: AppContext): Router {
       before,
       after: { status: 'suspended' },
     });
-    res.json({ user: toListItem(target, req.user!) });
+    res.json({ user: userListItem(target, req.user!) });
   });
 
   router.post('/:id/activate', async (req, res) => {
@@ -154,7 +93,7 @@ export function usersRouter(ctx: AppContext): Router {
       before,
       after: { status: 'active' },
     });
-    res.json({ user: toListItem(target, req.user!) });
+    res.json({ user: userListItem(target, req.user!) });
   });
 
   async function loadManagedMember(actorRole: Role, id: string) {
@@ -166,7 +105,7 @@ export function usersRouter(ctx: AppContext): Router {
   }
 
   const detailsResponse = async (target: InstanceType<typeof User>, actor: AuthUser) =>
-    toListItem(target, actor, !!(await BuddyProfile.exists({ memberId: target._id })));
+    userListItem(target, actor, !!(await BuddyProfile.exists({ memberId: target._id })));
 
   router.patch('/:id/member-details', async (req, res) => {
     const actor = req.user!;
