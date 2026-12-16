@@ -21,6 +21,8 @@ import { todayIst } from '../../domain/roster-rules';
 import { audit } from '../../lib/audit';
 import { HttpError } from '../../lib/http-error';
 import { Inquiry, type InquiryRow } from '../../models/inquiry';
+import { User } from '../../models/user';
+import type { MemberRef } from './dto';
 
 type CreateInput = ReturnType<typeof createInquirySchema.parse>;
 
@@ -63,6 +65,19 @@ async function openWithPhone(phone: string, exceptId?: Types.ObjectId) {
     { phone, open: true, ...(exceptId ? { _id: { $ne: exceptId } } : {}) },
     { _id: 1 },
   ).lean();
+}
+
+/** An existing member with this inquiry's mobile or email (open inquiries only). Never a staff account. */
+export async function findMatch(row: InquiryRow): Promise<MemberRef | null> {
+  if (!row.open) return null;
+  const or = [
+    row.phone ? { phone: row.phone } : null,
+    row.email ? { email: row.email } : null,
+  ].filter((c) => c !== null);
+  if (!or.length) return null;
+  const users = await User.find({ $or: or }).select('role firstName').lean();
+  const member = users.find((u) => u.role === 'member');
+  return member ? { id: String(member._id), firstName: member.firstName } : null;
 }
 
 interface Sort {

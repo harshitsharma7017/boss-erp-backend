@@ -5,7 +5,9 @@ import {
   inquiriesPageSchema,
   inquiriesQuerySchema,
   inquiryDueCountSchema,
+  enrollResponseSchema,
   inquiryResponseSchema,
+  linkInquirySchema,
   loseInquirySchema,
   updateInquirySchema,
 } from '../contract';
@@ -14,12 +16,15 @@ import { todayIst } from '../domain/roster-rules';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { writeLimit } from '../services/feed/write-limit';
 import { inquiryDto, inquiryListItem } from '../services/inquiries/dto';
+import { enrollInquiry, linkInquiry } from '../services/inquiries/enroll';
+import { userListItem } from '../services/users/dto';
 import {
   addFollowUp,
   createInquiry,
   deleteInquiry,
   dueCount,
   findInquiry,
+  findMatch,
   loseInquiry,
   pageInquiries,
   updateInquiry,
@@ -33,8 +38,9 @@ export function adminInquiriesRouter(ctx: AppContext): Router {
   const router = Router();
   router.use('/inquiries', requireAuth(ctx.env), requireRole('owner', 'admin'), writeLimit(120));
 
-  const respond = async (row: Awaited<ReturnType<typeof findInquiry>>) =>
-    inquiryResponseSchema.parse({ inquiry: await inquiryDto(row, todayIst(ctx.clock())) });
+  type Row = Awaited<ReturnType<typeof findInquiry>>;
+  const dto = async (row: Row) => inquiryDto(row, todayIst(ctx.clock()), await findMatch(row));
+  const respond = async (row: Row) => inquiryResponseSchema.parse({ inquiry: await dto(row) });
 
   router.get('/inquiries', async (req, res) => {
     const { view, q, cursor } = inquiriesQuerySchema.parse(req.query);
@@ -82,6 +88,29 @@ export function adminInquiriesRouter(ctx: AppContext): Router {
     res.json(
       await respond(await loseInquiry(String(req.params.id), req.user!.id, input, ctx.clock())),
     );
+  });
+
+  router.post('/inquiries/:id/enroll', async (req, res) => {
+    const actor = req.user!;
+    const { row, user, temporaryPassword } = await enrollInquiry(
+      actor,
+      String(req.params.id),
+      req.body,
+      ctx.clock(),
+    );
+    res.status(201).json(
+      enrollResponseSchema.parse({
+        inquiry: await dto(row),
+        user: userListItem(user, actor),
+        temporaryPassword,
+      }),
+    );
+  });
+
+  router.post('/inquiries/:id/link', async (req, res) => {
+    const { userId } = linkInquirySchema.parse(req.body);
+    const row = await linkInquiry(req.user!, String(req.params.id), userId, ctx.clock());
+    res.json(await respond(row));
   });
 
   router.delete('/inquiries/:id', requireRole('owner'), async (req, res) => {
