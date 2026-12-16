@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
+import type request from 'supertest';
 import { addDays, todayIst } from '../domain/roster-rules';
 import { statusFields } from '../domain/inquiries/rules';
 import { Inquiry } from '../models/inquiry';
+import { send } from './roster-helpers';
 
 /** The unique partial index must be built before the duplicate tests run. */
 export const syncInquiryIndexes = () => Inquiry.syncIndexes();
@@ -35,3 +37,26 @@ export async function seedInquiry(
 /** Midnight UTC of the IST date `days` from today, as stored in `followUpOn`. */
 export const followUpDate = (days: number, now = new Date()) =>
   new Date(`${addDays(todayIst(now), days)}T00:00:00Z`);
+
+/** The fixed clock the inquiry API tests run on: 11:30 IST on 2026-12-16. */
+export const INQUIRY_NOW = new Date('2026-12-16T06:00:00Z');
+export const INQUIRY_TODAY = '2026-12-16';
+
+let phoneSeq = 0;
+/** A fresh valid +91 mobile that does not clash with seedInquiry's. */
+export const nextPhone = () => `+91900030${String(++phoneSeq).padStart(4, '0')}`;
+
+/** POST /api/admin/inquiries with valid defaults (due tomorrow); `overrides` win. */
+export function postInquiry(
+  agent: ReturnType<typeof request.agent>,
+  overrides: Record<string, unknown> = {},
+) {
+  return send(agent, 'post', '/api/admin/inquiries', {
+    clientId: randomUUID(),
+    name: 'Ananya Rao',
+    phone: nextPhone(),
+    source: 'walk_in',
+    followUpOn: '2026-12-17',
+    ...overrides,
+  });
+}
