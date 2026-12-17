@@ -8,6 +8,11 @@ import {
   createMembershipSchema,
   createPlanSchema,
   membershipResponseSchema,
+  paymentResponseSchema,
+  paymentsPageSchema,
+  paymentsQuerySchema,
+  receiptSchema,
+  recordPaymentSchema,
   voidSchema,
   updateMembershipSchema,
   modeResponseSchema,
@@ -22,12 +27,13 @@ import type { AppContext } from '../context';
 import { todayIst } from '../domain/roster-rules';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { writeLimit } from '../services/feed/write-limit';
-import { membershipSummary } from '../services/finance/dto';
+import { membershipSummary, paymentRows } from '../services/finance/dto';
 import {
   createMembership,
   updateMembership,
   voidMembership,
 } from '../services/finance/memberships';
+import { listPayments, receiptFor, recordPayment, voidPayment } from '../services/finance/payments';
 import {
   batchResponse,
   createBatch,
@@ -155,6 +161,45 @@ export function adminFinanceRouter(ctx: AppContext): Router {
         warnings: [],
       }),
     );
+  });
+
+  // Payments
+
+  const paymentBody = async (out: {
+    payment: Parameters<typeof paymentRows>[0][number];
+    membership: Parameters<typeof membershipSummary>[0];
+  }) =>
+    paymentResponseSchema.parse({
+      payment: (await paymentRows([out.payment]))[0],
+      membership: await membershipSummary(out.membership, today()),
+    });
+
+  router.post('/memberships/:id/payments', ...staff, async (req, res) => {
+    const input = recordPaymentSchema.parse(req.body);
+    const out = await recordPayment(req.user!, String(req.params.id), input, ctx.clock());
+    res.status(out.created ? 201 : 200).json(await paymentBody(out));
+  });
+
+  router.post('/payments/:id/void', ...owner, async (req, res) => {
+    const { reason } = voidSchema.parse(req.body);
+    const out = await voidPayment(req.user!, String(req.params.id), reason, ctx.clock());
+    res.json(await paymentBody(out));
+  });
+
+  router.get('/payments', ...staff, async (req, res) => {
+    const query = paymentsQuerySchema.parse(req.query);
+    const page = await listPayments(req.user!, query, ctx.clock());
+    res.json(
+      paymentsPageSchema.parse({
+        payments: await paymentRows(page.rows),
+        totalPaise: page.totalPaise,
+        nextCursor: page.nextCursor,
+      }),
+    );
+  });
+
+  router.get('/payments/:id/receipt', ...staff, async (req, res) => {
+    res.json(receiptSchema.parse(await receiptFor(String(req.params.id))));
   });
 
   return router;

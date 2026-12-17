@@ -85,3 +85,34 @@ export async function membershipSummaries(
 export async function membershipSummary(row: MembershipRow, today: string) {
   return (await membershipSummaries([row], today))[0]!;
 }
+
+export type PaymentLean = import('../../models/payment').PaymentRow;
+
+/** Staff view of payments, with the member's first name and who recorded each one. */
+export async function paymentRows(rows: PaymentLean[]) {
+  const names = await loadNames(rows.flatMap((r) => [r.memberId, r.recordedBy]));
+  return rows.map((p) => {
+    const by = names.get(String(p.recordedBy));
+    return {
+      id: String(p._id),
+      receiptNo: p.receiptNo,
+      membershipId: String(p.membershipId),
+      member: {
+        id: String(p.memberId),
+        firstName: names.get(String(p.memberId))?.firstName ?? 'Former member',
+      },
+      amountPaise: p.amountPaise,
+      method: p.method,
+      reference: p.reference ?? null,
+      receivedOn: p.receivedOn,
+      recordedBy: {
+        id: String(p.recordedBy),
+        firstName: by?.firstName ?? 'Former staff',
+        role: by?.role ?? ('admin' as const),
+      },
+      voided: !!p.voidedAt,
+      voidReason: p.voidReason ?? null,
+      createdAt: p.createdAt.toISOString(),
+    };
+  });
+}
