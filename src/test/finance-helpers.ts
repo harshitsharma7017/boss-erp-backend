@@ -4,7 +4,7 @@ import { Counter } from '../models/counter';
 import { Membership } from '../models/membership';
 import { Mode } from '../models/mode';
 import { Offer } from '../models/offer';
-import { Payment } from '../models/payment';
+import { Payment, syncPaidPaise } from '../models/payment';
 import { Plan } from '../models/plan';
 import { TrainerAssignment } from '../models/trainer-assignment';
 import { User } from '../models/user';
@@ -46,6 +46,7 @@ import { randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
 import type request from 'supertest';
 import { nameKeyOf } from '../domain/text/name-key';
+import { createUser } from './auth-helpers';
 import { createTrainer, send } from './roster-helpers';
 
 /** The fixed clock the finance API tests run on: 11:30 IST on Thursday 2026-12-17. */
@@ -152,4 +153,36 @@ export function pay(agent: Agent, membershipId: string, overrides: Record<string
     receivedOn: FIN_TODAY,
     ...overrides,
   });
+}
+
+let memberSeq = 0;
+/** A member with a unique email and no phone (the matrix member keeps the shared one). */
+export async function newMember(firstName = `Member${++memberSeq}`) {
+  return createUser('member', {
+    firstName,
+    email: `${firstName.toLowerCase()}.${++memberSeq}@boss.test`,
+    phone: null,
+  });
+}
+
+let receiptSeq = 0;
+/** Inserts a live payment straight into the database and refreshes the membership's paid cache. */
+export async function insertPayment(
+  membershipId: string,
+  memberId: string,
+  over: Record<string, unknown> = {},
+) {
+  const row = await Payment.create({
+    membershipId,
+    memberId,
+    amountPaise: 100000,
+    method: 'cash',
+    receivedOn: FIN_TODAY,
+    receiptNo: `BOSS/TEST/${String(++receiptSeq).padStart(6, '0')}`,
+    recordedBy: creator,
+    clientId: randomUUID(),
+    ...over,
+  });
+  await syncPaidPaise(membershipId);
+  return row;
 }

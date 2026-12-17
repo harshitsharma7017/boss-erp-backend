@@ -5,7 +5,11 @@ import {
   createBatchSchema,
   createModeSchema,
   createOfferSchema,
+  createMembershipSchema,
   createPlanSchema,
+  membershipResponseSchema,
+  voidSchema,
+  updateMembershipSchema,
   modeResponseSchema,
   offerResponseSchema,
   planResponseSchema,
@@ -18,6 +22,12 @@ import type { AppContext } from '../context';
 import { todayIst } from '../domain/roster-rules';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { writeLimit } from '../services/feed/write-limit';
+import { membershipSummary } from '../services/finance/dto';
+import {
+  createMembership,
+  updateMembership,
+  voidMembership,
+} from '../services/finance/memberships';
 import {
   batchResponse,
   createBatch,
@@ -105,6 +115,46 @@ export function adminFinanceRouter(ctx: AppContext): Router {
       updateOfferSchema.parse(req.body),
     );
     res.json(offerResponseSchema.parse({ offer: offerDto(row) }));
+  });
+
+  // Memberships
+
+  router.post('/memberships', ...staff, async (req, res) => {
+    const input = createMembershipSchema.parse(req.body);
+    const { row, warnings, created } = await createMembership(req.user!, input, ctx.clock());
+    res.status(created ? 201 : 200).json(
+      membershipResponseSchema.parse({
+        membership: await membershipSummary(row, today()),
+        warnings,
+      }),
+    );
+  });
+
+  router.patch('/memberships/:id', ...staff, async (req, res) => {
+    const input = updateMembershipSchema.parse(req.body);
+    const { row, warnings } = await updateMembership(
+      req.user!,
+      String(req.params.id),
+      input,
+      ctx.clock(),
+    );
+    res.json(
+      membershipResponseSchema.parse({
+        membership: await membershipSummary(row, today()),
+        warnings,
+      }),
+    );
+  });
+
+  router.post('/memberships/:id/void', ...owner, async (req, res) => {
+    const { reason } = voidSchema.parse(req.body);
+    const row = await voidMembership(req.user!, String(req.params.id), reason, ctx.clock());
+    res.json(
+      membershipResponseSchema.parse({
+        membership: await membershipSummary(row, today()),
+        warnings: [],
+      }),
+    );
   });
 
   return router;
