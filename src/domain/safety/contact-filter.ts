@@ -14,3 +14,8 @@ export function containsContactInfo(text: string): boolean {
     MESSENGER.test(text)
   );
 }
+
+/** True when the text carries an Indian mobile number (10 digits starting 6-9, optional +91). */
+export function looksLikePhone(text: string): boolean {
+  return PHONE_LIKE.test(text);
+}
