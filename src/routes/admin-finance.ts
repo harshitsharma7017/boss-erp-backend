@@ -5,7 +5,12 @@ import {
   createBatchSchema,
   createModeSchema,
   createOfferSchema,
+  createMemberResponseSchema,
+  createMemberWithMembershipSchema,
   createMembershipSchema,
+  memberDetailSchema,
+  membersPageSchema,
+  membersQuerySchema,
   createPlanSchema,
   membershipResponseSchema,
   paymentResponseSchema,
@@ -28,6 +33,12 @@ import { todayIst } from '../domain/roster-rules';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { writeLimit } from '../services/feed/write-limit';
 import { membershipSummary, paymentRows } from '../services/finance/dto';
+import {
+  consoleList,
+  createMemberWithMembership,
+  memberDetail,
+  userListItem,
+} from '../services/finance/members';
 import {
   createMembership,
   updateMembership,
@@ -200,6 +211,35 @@ export function adminFinanceRouter(ctx: AppContext): Router {
 
   router.get('/payments/:id/receipt', ...staff, async (req, res) => {
     res.json(receiptSchema.parse(await receiptFor(String(req.params.id))));
+  });
+
+  // Members console
+
+  router.get('/members', ...staff, async (req, res) => {
+    const query = membersQuerySchema.parse(req.query);
+    const page = await consoleList(query, ctx.clock());
+    res.json(membersPageSchema.parse({ members: page.rows, nextCursor: page.nextCursor }));
+  });
+
+  router.post('/members', ...staff, async (req, res) => {
+    const actor = req.user!;
+    const input = createMemberWithMembershipSchema.parse(req.body);
+    const out = await createMemberWithMembership(actor, input, ctx.clock());
+    res.status(201).json(
+      createMemberResponseSchema.parse({
+        user: userListItem(out.user, actor),
+        temporaryPassword: out.temporaryPassword,
+        membership: out.membership ? await membershipSummary(out.membership, today()) : null,
+        payment: out.payment ? (await paymentRows([out.payment]))[0] : null,
+        warnings: out.warnings,
+      }),
+    );
+  });
+
+  router.get('/members/:id', ...staff, async (req, res) => {
+    res.json(
+      memberDetailSchema.parse(await memberDetail(req.user!, String(req.params.id), ctx.clock())),
+    );
   });
 
   return router;
