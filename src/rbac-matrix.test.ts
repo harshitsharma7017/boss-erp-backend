@@ -13,6 +13,13 @@ import { User } from './models/user';
 import { clearBuddy, memberAgent, seedProfile, syncBuddyIndexes } from './test/buddy-helpers';
 import { TODAY, analyzeAs, dietApp, postMeal } from './test/diet-helpers';
 import { createTrainer, seedRosterBasics, send } from './test/roster-helpers';
+import {
+  FIN_NOW,
+  FIN_TODAY,
+  clearFinance,
+  seedCatalog,
+  syncFinanceIndexes,
+} from './test/finance-helpers';
 import { seedCheckIns, syncCheckInIndexes } from './test/checkin-helpers';
 import {
   createComment,
@@ -237,6 +244,40 @@ const ENDPOINTS: Endpoint[] = [
     body: {},
   },
   { method: 'delete', path: `/api/admin/inquiries/${ID}`, allowed: ['owner'] },
+  // Finance phase A: catalog and writes are owner only; selling and collecting are owner and admin.
+  { method: 'get', path: '/api/admin/catalog', allowed: ['owner', 'admin'] },
+  { method: 'post', path: '/api/admin/modes', allowed: ['owner'], body: {} },
+  { method: 'patch', path: `/api/admin/modes/${ID}`, allowed: ['owner'], body: {} },
+  { method: 'post', path: '/api/admin/plans', allowed: ['owner'], body: {} },
+  { method: 'patch', path: `/api/admin/plans/${ID}`, allowed: ['owner'], body: {} },
+  { method: 'post', path: '/api/admin/batches', allowed: ['owner'], body: {} },
+  { method: 'patch', path: `/api/admin/batches/${ID}`, allowed: ['owner'], body: {} },
+  { method: 'post', path: '/api/admin/offers', allowed: ['owner'], body: {} },
+  { method: 'patch', path: `/api/admin/offers/${ID}`, allowed: ['owner'], body: {} },
+  { method: 'get', path: '/api/admin/members', allowed: ['owner', 'admin'] },
+  { method: 'post', path: '/api/admin/members', allowed: ['owner', 'admin'], body: {} },
+  // Member detail carries the member's phone (staff who manage members only).
+  { method: 'get', path: `/api/admin/members/${ID}`, allowed: ['owner', 'admin'], phoneOk: true },
+  { method: 'post', path: '/api/admin/memberships', allowed: ['owner', 'admin'], body: {} },
+  { method: 'patch', path: `/api/admin/memberships/${ID}`, allowed: ['owner', 'admin'], body: {} },
+  { method: 'post', path: `/api/admin/memberships/${ID}/void`, allowed: ['owner'], body: {} },
+  {
+    method: 'post',
+    path: `/api/admin/memberships/${ID}/payments`,
+    allowed: ['owner', 'admin'],
+    body: {},
+  },
+  { method: 'post', path: `/api/admin/payments/${ID}/void`, allowed: ['owner'], body: {} },
+  { method: 'get', path: '/api/admin/payments', allowed: ['owner', 'admin'] },
+  { method: 'get', path: `/api/admin/payments/${ID}/receipt`, allowed: ['owner', 'admin'] },
+  { method: 'get', path: '/api/admin/trainers/load', allowed: ['owner', 'admin'] },
+  { method: 'get', path: `/api/admin/trainers/${ID}/clients`, allowed: ['owner', 'admin'] },
+  { method: 'get', path: '/api/admin/business-settings', allowed: ['owner'] },
+  { method: 'patch', path: '/api/admin/business-settings', allowed: ['owner'], body: {} },
+  { method: 'get', path: '/api/trainer/clients', allowed: ['trainer'] },
+  { method: 'get', path: '/api/members/me/membership', allowed: ['member'] },
+  { method: 'get', path: '/api/members/me/payments', allowed: ['member'] },
+  { method: 'get', path: `/api/members/me/payments/${ID}/receipt`, allowed: ['member'] },
 ];
 
 let app: Express;
@@ -876,6 +917,190 @@ describe('INQ-16 inquiry data never leaks', () => {
       expect(text).not.toMatch(/@/);
       expect(text).not.toMatch(/9\d{9}/);
       expect(text).not.toContain(enrolled.body.temporaryPassword);
+    } finally {
+      await fa.cleanup();
+    }
+  });
+});
+
+describe('FIN-X no finance or personal data leaks (phase A)', () => {
+  it('keeps plans, prices, payments and balances out of every other endpoint, and audit rows clean', async () => {
+    await clearBuddy();
+    await seedChannels();
+    await syncFinanceIndexes();
+    await clearFinance();
+    const fa = await feedApp({ clock: () => FIN_NOW });
+    try {
+      const { agent: aarav, user: aaravUser } = await eligibleMember(fa.app, 'Aarav');
+      const { agent: kabir } = await eligibleMember(fa.app, 'Kabir');
+      await createUser('owner');
+      await createUser('admin');
+      await createUser('trainer');
+      const owner = await loginAs(fa.app, 'owner');
+      const admin = await loginAs(fa.app, 'admin');
+      const cat = await seedCatalog();
+      const trainer = await loginAs(fa.app, 'trainer', 'rahul@boss.test');
+      const id = (x: { _id: unknown }) => String(x._id);
+
+      const markers = {
+        names: ['Quillplan Gold', 'Quillmode Zeta', 'Quilloffer Spring', 'Quillbatch Dawn'],
+        amounts: ['1234500', '98765', '123450'],
+        text: ['UTRQ77889900', 'finnote-secret'],
+      };
+      // Rename the seeded catalog with the markers, and price the plan at a distinctive amount.
+      await send(owner, 'patch', `/api/admin/modes/${id(cat.gym)}`, { name: markers.names[1] });
+      await send(owner, 'patch', `/api/admin/plans/${id(cat.plans.gym3)}`, {
+        name: markers.names[0],
+        feePaise: 1234500,
+      });
+      await send(owner, 'patch', `/api/admin/offers/${id(cat.offers.newYear)}`, {
+        name: markers.names[2],
+      });
+      await send(owner, 'patch', `/api/admin/batches/${id(cat.batches.morning)}`, {
+        name: markers.names[3],
+      });
+      const sold = await send(admin, 'post', '/api/admin/memberships', {
+        clientId: randomUUID(),
+        memberId: aaravUser.id,
+        planId: id(cat.plans.gym3),
+        batchId: id(cat.batches.morning),
+        offerId: id(cat.offers.newYear),
+        startDate: FIN_TODAY,
+        note: markers.text[1],
+      });
+      expect(sold.status).toBe(201);
+      const mid = sold.body.membership.id as string;
+      const paid = await send(admin, 'post', `/api/admin/memberships/${mid}/payments`, {
+        clientId: randomUUID(),
+        amountPaise: 98765,
+        method: 'upi',
+        reference: markers.text[0],
+        receivedOn: FIN_TODAY,
+      });
+      expect(paid.status).toBe(201);
+      await send(admin, 'patch', `/api/admin/memberships/${mid}`, { trainerId: id(cat.neha) });
+      // A second, live payment so the member's own views are populated too.
+      const live = await send(admin, 'post', `/api/admin/memberships/${mid}/payments`, {
+        clientId: randomUUID(),
+        amountPaise: 123450,
+        method: 'cash',
+        receivedOn: FIN_TODAY,
+      });
+      expect(live.status).toBe(201);
+      await send(owner, 'post', `/api/admin/payments/${paid.body.payment.id}/void`, {
+        reason: 'mm',
+      });
+
+      // The sanity check: staff do see the data, so the sweeps below are not vacuous.
+      const staffView = JSON.stringify([
+        (await owner.get('/api/admin/members?view=all')).body,
+        (await owner.get('/api/admin/catalog')).body,
+        (await owner.get(`/api/admin/payments?from=${FIN_TODAY}&to=${FIN_TODAY}`)).body,
+      ]);
+      for (const m of [...markers.names, '1234500', '98765', '123450']) {
+        expect(staffView).toContain(m);
+      }
+
+      const leaks = [...markers.names, ...markers.amounts, ...markers.text, 'BOSS/2026-27/'];
+      const scan = (label: string, text: string) => {
+        for (const m of leaks) expect(text, `${label} leaks ${m}`).not.toContain(m);
+      };
+      const agentsByRole: Record<TestRole, Agent> = { owner, admin, trainer, member: kabir };
+      // Every GET outside the finance endpoints, as every role that may call it.
+      const financePath =
+        /\/admin\/(catalog|members|memberships|payments|trainers|business-settings)|\/trainer\/|\/members\/me\/(membership|payments)/;
+      for (const e of ENDPOINTS.filter((x) => x.method === 'get' && !financePath.test(x.path))) {
+        for (const role of e.allowed) {
+          scan(`${role} GET ${e.path}`, (await agentsByRole[role].get(e.path)).text);
+        }
+      }
+      // Other members, and the member who owns the plan: dashboard, feed, notifications, buddy, events.
+      for (const path of [
+        '/api/feed',
+        '/api/notifications',
+        '/api/buddy/top-match',
+        '/api/events',
+        '/api/members/me/dashboard',
+        '/api/members/me/preferences',
+      ]) {
+        scan(`member2 GET ${path}`, (await kabir.get(path)).text);
+        scan(`owner-of-plan GET ${path}`, (await aarav.get(path)).text);
+      }
+      scan('owner GET /api/users', (await owner.get('/api/users')).text);
+
+      // Populated finance responses carry no phone and no personal data.
+      const own = await loginAs(fa.app, 'member', aaravUser.email);
+      const populated: [string, { status: number; body: unknown }][] = [
+        ['GET /admin/catalog', await admin.get('/api/admin/catalog')],
+        ['GET /admin/members', await admin.get('/api/admin/members')],
+        [
+          'GET /admin/payments',
+          await owner.get(`/api/admin/payments?from=${FIN_TODAY}&to=${FIN_TODAY}`),
+        ],
+        [
+          'GET /admin/payments/:id/receipt',
+          await admin.get(`/api/admin/payments/${live.body.payment.id}/receipt`),
+        ],
+        ['GET /admin/trainers/load', await admin.get('/api/admin/trainers/load')],
+        [
+          'GET /admin/trainers/:id/clients',
+          await admin.get(`/api/admin/trainers/${id(cat.neha)}/clients`),
+        ],
+        ['GET /trainer/clients', await trainer.get('/api/trainer/clients')],
+        ['GET /members/me/membership', await own.get('/api/members/me/membership')],
+        ['GET /members/me/payments', await own.get('/api/members/me/payments')],
+        [
+          'GET /members/me/payments/:id/receipt',
+          await own.get(`/api/members/me/payments/${live.body.payment.id}/receipt`),
+        ],
+        ['POST /admin/memberships', sold],
+        ['POST /admin/memberships/:id/payments', live],
+      ];
+      for (const [label, res] of populated) {
+        expect(res.status, label).toBeLessThan(300);
+        assertNoPersonalData(res.body, { path: label });
+      }
+      // Trainers see no money at all.
+      const rahulAgent = await loginAs(fa.app, 'trainer', 'neha@boss.test');
+      const clients = await rahulAgent.get('/api/trainer/clients');
+      expect(clients.body.current).toHaveLength(1);
+      expect(JSON.stringify(clients.body)).not.toMatch(/paise|price|fee|discount|balance|offer/i);
+      // The phone appears only on member detail (staff), and only for members they manage.
+      const detail = await owner.get(`/api/admin/members/${aaravUser.id}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body.member.phone).toBe(aaravUser.phone);
+      const mine = JSON.stringify((await own.get('/api/members/me/membership')).body);
+      expect(mine).not.toContain(String(aaravUser.phone).replace('+91', ''));
+
+      // Audit rows hold ids, amounts, methods and field names only.
+      const rows = await AuditLog.find({
+        action: /^(mode|plan|batch|offer|membership|payment|business_settings)\./,
+      }).lean();
+      expect(rows.map((r) => r.action)).toEqual(
+        expect.arrayContaining([
+          'mode.update',
+          'plan.update',
+          'batch.update',
+          'offer.update',
+          'membership.create',
+          'membership.update',
+          'payment.record',
+          'payment.void',
+        ]),
+      );
+      const text = JSON.stringify(rows);
+      // Amounts are allowed in audit rows (the recorded and the price); everything else is not.
+      scan(
+        'audit rows',
+        text
+          .replace(/"amountPaise":(98765|123450)/g, '')
+          .replace(/"pricePaise":\d+/g, '')
+          .replace(/"feePaise":\d+/g, ''),
+      );
+      expect(text).not.toContain(markers.text[0]);
+      expect(text).not.toMatch(/@/);
+      expect(text).not.toMatch(/9\d{9}/);
+      expect(text).not.toContain('"mm"');
     } finally {
       await fa.cleanup();
     }
