@@ -246,7 +246,12 @@ export async function receiptFor(id: string, memberId?: string) {
         $match: {
           membershipId: payment.membershipId,
           voidedAt: null,
-          createdAt: { $lte: payment.createdAt },
+          // Same-millisecond payments are ordered by receipt number: it is taken from the FY counter
+          // inside the payment transaction, so it follows recording order (FY first, 6-digit padded).
+          $or: [
+            { createdAt: { $lt: payment.createdAt } },
+            { createdAt: payment.createdAt, receiptNo: { $lte: payment.receiptNo } },
+          ],
         },
       },
       { $group: { _id: null, total: { $sum: '$amountPaise' } } },

@@ -387,6 +387,26 @@ describe('GET /admin/payments/:id/receipt (FIN-05)', () => {
     );
   });
 
+  it('orders payments recorded in the same millisecond by receipt number', async () => {
+    const ms = await sold();
+    const ids: string[] = [];
+    for (const amountPaise of [100000, 50000, 25000]) {
+      ids.push((await pay(admin, ms.id, { amountPaise })).body.payment.id);
+    }
+    // The raw driver: mongoose keeps createdAt immutable.
+    await Payment.collection.updateMany({}, { $set: { createdAt: FIN_NOW } });
+    const paidToDate = [];
+    for (const p of ids) {
+      const r = (await admin.get(`/api/admin/payments/${p}/receipt`)).body;
+      paidToDate.push([r.receiptNo, r.paidToDatePaise, r.balancePaise]);
+    }
+    expect(paidToDate).toEqual([
+      ['BOSS/2026-27/000001', 100000, 300000],
+      ['BOSS/2026-27/000002', 150000, 250000],
+      ['BOSS/2026-27/000003', 175000, 225000],
+    ]);
+  });
+
   it('is for owner and admin, and 404 for an unknown id', async () => {
     const ms = await sold();
     const p = await pay(admin, ms.id);
