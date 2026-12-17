@@ -859,3 +859,116 @@ describe('finance contract (phase A)', () => {
     }
   });
 });
+
+describe('finance contract (phase B: renewals and reminders)', () => {
+  const summary = {
+    id: 'm1',
+    member: { id: 'u1', firstName: 'Meera' },
+    kind: 'new',
+    source: 'sale',
+    plan: {
+      id: 'p1',
+      name: 'Pilates 1 month',
+      modeId: 'g1',
+      modeName: 'Pilates',
+      durationMonths: 1,
+    },
+    startDate: '2026-11-14',
+    endDate: '2026-12-13',
+    state: 'expired',
+    renewal: 'overdue',
+    daysLeft: -4,
+    batch: null,
+    trainer: null,
+    offer: null,
+    feePaise: 300000,
+    discountPaise: 0,
+    pricePaise: 300000,
+    priorPaidPaise: 0,
+    paidPaise: 300000,
+    balancePaise: 0,
+    note: '',
+    previousMembershipId: null,
+    renewedById: null,
+    soldOn: '2026-11-14',
+    voided: false,
+    voidReason: null,
+  };
+  const row = {
+    membership: summary,
+    member: { id: 'u1', firstName: 'Meera', phone: '+919000000001', status: 'active' },
+    lastReminder: { stage: 'd0', at: '2026-12-13T04:00:00.000Z', message: 'not_configured' },
+    lastContact: {
+      channel: 'whatsapp',
+      at: '2026-12-14T04:00:00.000Z',
+      by: { firstName: 'Priya' },
+    },
+  };
+
+  it('has the four stages and three contact channels', () => {
+    expect([...fin.RENEWAL_STAGES]).toEqual(['d7', 'd3', 'd0', 'overdue']);
+    expect([...fin.CONTACT_CHANNELS]).toEqual(['whatsapp', 'sms', 'call']);
+    expect([...fin.REMINDER_MESSAGE_STATES]).toEqual(['not_configured', 'sent', 'failed']);
+  });
+
+  it('the renewals query defaults to due and rejects other views', () => {
+    expect(fin.renewalsQuerySchema.parse({}).view).toBe('due');
+    for (const v of fin.RENEWAL_STATES) {
+      expect(fin.renewalsQuerySchema.safeParse({ view: v }).success).toBe(true);
+    }
+    expect(fin.renewalsQuerySchema.safeParse({ view: 'all' }).success).toBe(false);
+  });
+
+  it('a renewal row carries the phone for staff, null reminders and contacts allowed', () => {
+    expect(fin.renewalRowSchema.safeParse(row).success).toBe(true);
+    expect(
+      fin.renewalRowSchema.safeParse({ ...row, lastReminder: null, lastContact: null }).success,
+    ).toBe(true);
+    expect(
+      fin.renewalRowSchema.safeParse({ ...row, member: { ...row.member, phone: null } }).success,
+    ).toBe(true);
+    expect(
+      fin.renewalRowSchema.safeParse({ ...row, lastReminder: { stage: 'd9', at: 'x' } }).success,
+    ).toBe(false);
+    expect(fin.renewalsListSchema.safeParse({ rows: [row], total: 1 }).success).toBe(true);
+    expect(fin.renewalCountSchema.safeParse({ due: 2, overdue: 1 }).success).toBe(true);
+    expect(fin.renewalCountSchema.safeParse({ due: -1, overdue: 0 }).success).toBe(false);
+  });
+
+  it('logging a contact takes a known channel and nothing else', () => {
+    expect(fin.logContactSchema.safeParse({ channel: 'sms' }).success).toBe(true);
+    expect(fin.logContactSchema.safeParse({ channel: 'email' }).success).toBe(false);
+    expect(fin.logContactSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('the reminder notification is typed and carries no amounts', () => {
+    const item = { id: 'n1', readAt: null, createdAt: '2026-12-17T04:00:00.000Z' };
+    const payload = {
+      membershipId: 'm1',
+      stage: 'd3',
+      endDate: '2026-12-20',
+      planName: 'Gym 3 months',
+    };
+    expect(NOTIFICATION_EVENT_TYPES).toContain('renewal_reminder');
+    expect(
+      notificationSchema.safeParse({ ...item, type: 'renewal_reminder', payload }).success,
+    ).toBe(true);
+    expect(
+      notificationSchema.safeParse({
+        ...item,
+        type: 'renewal_reminder',
+        payload: { ...payload, stage: 'd1' },
+      }).success,
+    ).toBe(false);
+    expect(
+      notificationSchema.safeParse({ ...item, type: 'renewal_reminder', payload: {} }).success,
+    ).toBe(false);
+    expect(Object.keys(fin.renewalReminderPayloadSchema.shape).join(' ')).not.toMatch(
+      /Paise|price|fee|balance|phone/i,
+    );
+  });
+
+  it('audits the manual contact', () => {
+    expect(AUDIT_ACTIONS).toContain('renewal.contact');
+  });
+});

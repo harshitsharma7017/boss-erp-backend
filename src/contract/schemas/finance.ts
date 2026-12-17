@@ -15,6 +15,12 @@ export const RENEWAL_STATES = ['due', 'overdue', 'lapsed'] as const;
 export const MEMBER_VIEWS = ['all', 'active', 'due', 'overdue', 'lapsed', 'none', 'dues'] as const;
 export const ASSIGNMENT_REASONS = ['membership_start', 'reassigned', 'membership_void'] as const;
 export const MEMBERSHIP_WARNINGS = ['trainer_over_limit'] as const;
+/** Reminder stages relative to the end date: 7 days before, 3 days before, the end date, the day after. */
+export const RENEWAL_STAGES = ['d7', 'd3', 'd0', 'overdue'] as const;
+/** How staff reached a member by hand. */
+export const CONTACT_CHANNELS = ['whatsapp', 'sms', 'call'] as const;
+/** Whether an outside message (WhatsApp or SMS) went with an app reminder. `not_configured` = no provider. */
+export const REMINDER_MESSAGE_STATES = ['not_configured', 'sent', 'failed'] as const;
 
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export type OfferKind = (typeof OFFER_KINDS)[number];
@@ -24,6 +30,8 @@ export type MembershipState = (typeof MEMBERSHIP_STATES)[number];
 export type RenewalState = (typeof RENEWAL_STATES)[number];
 export type MemberView = (typeof MEMBER_VIEWS)[number];
 export type AssignmentReason = (typeof ASSIGNMENT_REASONS)[number];
+export type RenewalStage = (typeof RENEWAL_STAGES)[number];
+export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
 
 export const PLAN_DURATION_MAX = 24;
 export const RENEWAL_DUE_DAYS = 7;
@@ -38,6 +46,8 @@ export const TRAINER_CLIENT_LIMIT_MAX = 500;
 export const MEMBER_PAGE_SIZE = 20;
 export const PAYMENT_PAGE_SIZE = 20;
 export const MEMBER_SEARCH = { min: 2, max: 40 } as const;
+/** The renewals list returns at most this many rows; `total` is the whole view. */
+export const RENEWAL_LIST_MAX = 200;
 
 const idSchema = z.string().min(1);
 const memberRefSchema = z.object({ id: z.string(), firstName: z.string() });
@@ -539,3 +549,63 @@ export const businessSettingsSchema = z.object({
 export type BusinessSettings = z.infer<typeof businessSettingsSchema>;
 export const updateBusinessSettingsSchema = businessSettingsSchema;
 export type UpdateBusinessSettings = z.infer<typeof updateBusinessSettingsSchema>;
+
+// Renewals (staff only)
+
+export const renewalsQuerySchema = z.object({ view: z.enum(RENEWAL_STATES).default('due') });
+export type RenewalsQuery = z.infer<typeof renewalsQuerySchema>;
+
+/** One member's latest membership that is due, overdue or lapsed. The phone is for staff who manage the member. */
+export const renewalRowSchema = z.object({
+  membership: membershipSummarySchema,
+  member: z.object({
+    id: z.string(),
+    firstName: z.string(),
+    phone: z.string().nullable(),
+    status: z.enum(USER_STATUSES),
+  }),
+  /** The latest app reminder that was sent (not skipped ones). */
+  lastReminder: z
+    .object({
+      stage: z.enum(RENEWAL_STAGES),
+      at: z.string(),
+      message: z.enum(REMINDER_MESSAGE_STATES).nullable(),
+    })
+    .nullable(),
+  lastContact: z
+    .object({
+      channel: z.enum(CONTACT_CHANNELS),
+      at: z.string(),
+      by: z.object({ firstName: z.string() }),
+    })
+    .nullable(),
+});
+export type RenewalRow = z.infer<typeof renewalRowSchema>;
+
+/** Due: soonest end first. Overdue and lapsed: most recent end first. */
+export const renewalsListSchema = z.object({
+  rows: z.array(renewalRowSchema).max(RENEWAL_LIST_MAX),
+  /** Every row in the view; more than `rows.length` only when the list was capped. */
+  total: z.number().int().min(0),
+});
+export type RenewalsList = z.infer<typeof renewalsListSchema>;
+
+/** The nav badge: due plus overdue (lapsed members are not counted). */
+export const renewalCountSchema = z.object({
+  due: z.number().int().min(0),
+  overdue: z.number().int().min(0),
+});
+export type RenewalCount = z.infer<typeof renewalCountSchema>;
+
+export const logContactSchema = z.object({ channel: z.enum(CONTACT_CHANNELS) });
+export type LogContact = z.infer<typeof logContactSchema>;
+export const contactResponseSchema = z.object({
+  contact: z.object({
+    id: z.string(),
+    membershipId: z.string(),
+    channel: z.enum(CONTACT_CHANNELS),
+    at: z.string(),
+    by: z.object({ firstName: z.string() }),
+  }),
+});
+export type ContactResponse = z.infer<typeof contactResponseSchema>;

@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { rosterEntryCodeSchema, isoDateSchema, segmentSchema } from './roster';
 import { requestTypeSchema } from './requests';
+import { RENEWAL_STAGES } from './finance';
 
 export const shiftChangedPayloadSchema = z.object({
   cause: z.enum(['roster_edit', 'request', 'shift_type']),
@@ -54,6 +55,15 @@ export const contentModeratedPayloadSchema = z.object({
   action: z.enum(['hidden', 'deleted']),
 });
 export type ContentModeratedPayload = z.infer<typeof contentModeratedPayloadSchema>;
+/** No amounts: the reminder carries the plan name and the end date only. */
+export const renewalReminderPayloadSchema = z.object({
+  membershipId: z.string(),
+  stage: z.enum(RENEWAL_STAGES),
+  endDate: isoDateSchema,
+  planName: z.string(),
+});
+export type RenewalReminderPayload = z.infer<typeof renewalReminderPayloadSchema>;
+
 export type BookingPayload = z.infer<typeof bookingPayloadSchema>;
 export type BookingReminderPayload = z.infer<typeof bookingReminderPayloadSchema>;
 export type BuddyInvitePayload = z.infer<typeof buddyInvitePayloadSchema>;
@@ -81,6 +91,11 @@ export const notificationSchema = z.union([
     ...base,
     type: z.literal('content_moderated'),
     payload: contentModeratedPayloadSchema,
+  }),
+  z.object({
+    ...base,
+    type: z.literal('renewal_reminder'),
+    payload: renewalReminderPayloadSchema,
   }),
 ]);
 export type NotificationDto = z.infer<typeof notificationSchema>;
