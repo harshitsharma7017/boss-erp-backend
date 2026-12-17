@@ -6,6 +6,8 @@ import { Mode } from '../models/mode';
 import { Offer } from '../models/offer';
 import { Payment, syncPaidPaise } from '../models/payment';
 import { Plan } from '../models/plan';
+import { RenewalContact } from '../models/renewal-contact';
+import { RenewalReminder } from '../models/renewal-reminder';
 import { TrainerAssignment } from '../models/trainer-assignment';
 import { User } from '../models/user';
 
@@ -22,6 +24,8 @@ export async function syncFinanceIndexes() {
     Counter.syncIndexes(),
     TrainerAssignment.syncIndexes(),
     BusinessSettings.syncIndexes(),
+    RenewalReminder.syncIndexes(),
+    RenewalContact.syncIndexes(),
   ]);
 }
 
@@ -37,6 +41,8 @@ export async function clearFinance() {
     Counter.deleteMany({}),
     TrainerAssignment.deleteMany({}),
     BusinessSettings.deleteMany({}),
+    RenewalReminder.deleteMany({}),
+    RenewalContact.deleteMany({}),
   ]);
 }
 
