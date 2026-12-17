@@ -50,6 +50,12 @@ describe('renewal_reminders (FIN-11)', () => {
     expect(await RenewalReminder.countDocuments({ membershipId: base.membershipId })).toBe(1);
   });
 
+  it('accepts a claimed row that is not sent yet', async () => {
+    const claimed = await saveReminder(row({ status: 'claimed', message: undefined }));
+    expect(claimed.notificationId).toBeNull();
+    expect(claimed.message).toBeNull();
+  });
+
   it('keeps a skipped row with no notification and no message', async () => {
     const skipped = await saveReminder(row({ status: 'skipped', message: undefined }));
     expect(skipped.notificationId).toBeNull();

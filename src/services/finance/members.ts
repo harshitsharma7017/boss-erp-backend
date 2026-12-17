@@ -57,7 +57,7 @@ function pickCurrent(live: MembershipRow[], today: string): MembershipRow | null
   return latestOf(live);
 }
 
-function latestOf(live: MembershipRow[]): MembershipRow {
+export function latestOf(live: MembershipRow[]): MembershipRow {
   return [...live].sort(
     (a, b) =>
       b.endDate.localeCompare(a.endDate) ||

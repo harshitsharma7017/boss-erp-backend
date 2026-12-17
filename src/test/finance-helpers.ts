@@ -52,6 +52,7 @@ import { randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
 import type request from 'supertest';
 import { nameKeyOf } from '../domain/text/name-key';
+import { addDays } from '../domain/roster-rules/week';
 import { createUser } from './auth-helpers';
 import { createTrainer, send } from './roster-helpers';
 
@@ -163,11 +164,48 @@ export function pay(agent: Agent, membershipId: string, overrides: Record<string
 
 let memberSeq = 0;
 /** A member with a unique email and no phone (the matrix member keeps the shared one). */
-export async function newMember(firstName = `Member${++memberSeq}`) {
+export async function newMember(
+  firstName = `Member${++memberSeq}`,
+  extra: { phone?: string; status?: 'active' | 'suspended' } = {},
+) {
   return createUser('member', {
     firstName,
     email: `${firstName.toLowerCase()}.${++memberSeq}@boss.test`,
-    phone: null,
+    phone: extra.phone ?? null,
+    ...(extra.status ? { status: extra.status } : {}),
+  });
+}
+
+let membershipSeq = 0;
+/**
+ * Inserts a live membership straight into the database, ending on `endDate` (3 months, Gym). Dates
+ * are plain strings, so a test can place a membership anywhere around the fixed clock.
+ */
+export async function insertMembership(
+  memberId: string,
+  endDate: string,
+  over: Record<string, unknown> = {},
+) {
+  return Membership.create({
+    memberId,
+    kind: 'new',
+    source: 'sale',
+    plan: {
+      planId: creator,
+      name: 'Gym 3 months',
+      modeId: creator,
+      modeName: 'Gym',
+      durationMonths: 3,
+      feePaise: 400000,
+    },
+    discountPaise: 0,
+    pricePaise: 400000,
+    soldOn: addDays(endDate, -89),
+    startDate: addDays(endDate, -89),
+    endDate,
+    soldBy: creator,
+    clientId: `test-membership-${++membershipSeq}-${randomUUID()}`,
+    ...over,
   });
 }
 

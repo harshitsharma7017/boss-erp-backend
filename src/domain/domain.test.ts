@@ -37,3 +37,32 @@ describe('renderPushText for comments and moderation', () => {
     expect(out).toMatchObject({ url: '/member/feed', tag: 'moderated-s1' });
   });
 });
+
+describe('renderPushText for renewal reminders (FIN-11)', () => {
+  const p = (stage: string) => ({
+    membershipId: 'm1',
+    stage,
+    endDate: '2026-12-20',
+    planName: 'Gym 3 months',
+  });
+  it('words each stage, links to the Membership page and has a per-stage tag', () => {
+    expect(renderPushText('renewal_reminder', p('d7'))).toEqual({
+      title: 'Membership ends in 7 days',
+      body: 'Gym 3 months ends on Sun 20 Dec. Renew at the front desk.',
+      url: '/member/membership',
+      tag: 'renewal-m1-d7',
+    });
+    expect(renderPushText('renewal_reminder', p('d3')).title).toBe('Membership ends in 3 days');
+    expect(renderPushText('renewal_reminder', p('d0')).body).toContain('ends today');
+    expect(renderPushText('renewal_reminder', p('overdue'))).toMatchObject({
+      title: 'Membership has ended',
+      tag: 'renewal-m1-overdue',
+    });
+  });
+  it('never mentions money', () => {
+    for (const stage of ['d7', 'd3', 'd0', 'overdue']) {
+      const t = renderPushText('renewal_reminder', p(stage));
+      expect(`${t.title} ${t.body}`).not.toMatch(/₹|rs\.?\s?\d|paise|balance|due amount/i);
+    }
+  });
+});

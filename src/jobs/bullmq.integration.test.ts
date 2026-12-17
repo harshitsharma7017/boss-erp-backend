@@ -6,7 +6,7 @@ import { Notification } from '../models/notification';
 import { Notifier } from '../services/notifier';
 import { closeTestDb, connectTestDb, testEnv } from '../test/helpers';
 import { createLogger } from '../lib/logger';
-import { ATTENDANCE_QUEUE, BUDDY_QUEUE, FEED_QUEUE, startWorkers } from './workers';
+import { ATTENDANCE_QUEUE, BUDDY_QUEUE, BUSINESS_QUEUE, FEED_QUEUE, startWorkers } from './workers';
 import { BullJobQueue, createRedis } from './queue';
 
 // Runs only with a real Redis: REDIS_URL=redis://127.0.0.1:6379 npm test
@@ -68,6 +68,15 @@ describe.skipIf(!REDIS_URL)('BullMQ with a real Redis', () => {
     const q = new Queue(FEED_QUEUE, { connection: createRedis(REDIS_URL!), prefix });
     const schedulers = await q.getJobSchedulers();
     expect(schedulers.find((s) => s.key === 'media-sweep')!.every).toBe(900_000);
+    await q.close();
+  });
+
+  it('registers the renewal-sweep scheduler (hourly 09:00 to 20:00 IST)', async () => {
+    const q = new Queue(BUSINESS_QUEUE, { connection: createRedis(REDIS_URL!), prefix });
+    const schedulers = await q.getJobSchedulers();
+    const sweep = schedulers.find((s) => s.key === 'renewal-sweep')!;
+    expect(sweep.pattern).toBe('0 9-20 * * *');
+    expect(sweep.tz).toBe('Asia/Kolkata');
     await q.close();
   });
 });

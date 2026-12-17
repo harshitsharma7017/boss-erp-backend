@@ -1,13 +1,14 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { REMINDER_MESSAGE_STATES, RENEWAL_STAGES } from '../contract';
 
-export const REMINDER_STATUSES = ['sent', 'skipped'] as const;
+export const REMINDER_STATUSES = ['claimed', 'sent', 'skipped'] as const;
 
 /**
  * One row per (membership, stage): the claim that makes a reminder at-most-once. The sweep inserts
  * the row before it notifies, so a concurrent or repeated sweep finds the duplicate key and sends
- * nothing. `skipped` rows record a stage that was never sent (a late sweep, or a suspended member).
- * `message` says whether an outside message (WhatsApp or SMS) went with the app reminder: it is null
+ * nothing. A row starts `claimed`, and becomes `sent` once the notification exists; a crash in
+ * between leaves it `claimed` (at most once, never shown as sent). `skipped` rows record a stage that
+ * was never sent (a late sweep, or a suspended member). `message` says whether an outside message (WhatsApp or SMS) went with the app reminder: it is null
  * on skipped rows and `not_configured` while no provider exists; it is `sent` only when a channel
  * confirmed the send.
  */

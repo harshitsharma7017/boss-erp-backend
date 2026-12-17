@@ -5,6 +5,7 @@ import type {
   BuddyMatchPayload,
   CommentOnPostPayload,
   ContentModeratedPayload,
+  RenewalReminderPayload,
   RequestDecisionPayload,
   ShiftChangedPayload,
 } from '../../contract';
@@ -122,6 +123,30 @@ export function renderPushText(type: string, payload: unknown): PushText {
       url: '/member/feed',
       tag: `moderated-${p.targetId}`,
     };
+  }
+  if (type === 'renewal_reminder') {
+    const p = payload as RenewalReminderPayload;
+    const when = dayLabel(p.endDate);
+    const text: Record<RenewalReminderPayload['stage'], { title: string; body: string }> = {
+      d7: {
+        title: 'Membership ends in 7 days',
+        body: `${p.planName} ends on ${when}. Renew at the front desk.`,
+      },
+      d3: {
+        title: 'Membership ends in 3 days',
+        body: `${p.planName} ends on ${when}. Renew at the front desk.`,
+      },
+      d0: {
+        title: 'Membership ends today',
+        body: `${p.planName} ends today. Renew at the front desk to keep training.`,
+      },
+      overdue: {
+        title: 'Membership has ended',
+        body: `${p.planName} ended on ${when}. Renew at the front desk to keep training.`,
+      },
+    };
+    const { title, body } = text[p.stage];
+    return { title, body, url: '/member/membership', tag: `renewal-${p.membershipId}-${p.stage}` };
   }
   return { title: 'BOSS Fitness', body: 'You have a new notification.', url: '/', tag: type };
 }
