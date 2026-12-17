@@ -81,5 +81,21 @@ Rules:
   data is returned by buddy, feed, event, dashboard or notification endpoints. Audit rows hold ids and amounts only,
   never names, notes or references. Never run `npm run seed` against a shared DB without meaning to: after pulling this,
   re-seed dev, e2e and staging to get the catalog, seven memberships and thirteen payments.
+- Renewals and reminders (phase B, task 2): Due (ends within 7 days), Overdue (ended up to 30 days ago) and Lapsed
+  are derived from each member's latest live, unrenewed membership (`GET /admin/renewals?view=`, `/count` = due +
+  overdue, owner and admin; the list is the only place a phone number is returned besides member detail). A
+  `business` queue runs `renewal-sweep` hourly from 09:00 to 20:00 IST (`0 9-20 * * *`, tz Asia/Kolkata); the sweep
+  itself also does nothing outside 09:00 to 20:59 IST. Stages are `d7`, `d3`, `d0` (end date) and `overdue` (the day
+  after); each is claimed once in `renewal_reminders` (unique membership + stage) before the in-app `renewal_reminder`
+  notification and push are made, a late sweep sends only the latest due stage (earlier ones are recorded as
+  skipped), and renewed, voided and suspended members get nothing. A crash after a claim loses that one reminder (the
+  row stays `claimed`, never shown as sent). There is no WhatsApp or SMS provider: `services/messaging` is a
+  disabled seam, so every reminder records `message: 'not_configured'` and nothing is sent. Staff reach members by
+  hand: the web app builds a `wa.me`/`sms:` link from the row's phone and logs the tap with
+  `POST /admin/renewals/:membershipId/contacts` (channel `whatsapp`, `sms` or `call`; audited as `renewal.contact`
+  with ids and channel only, never the phone or text). `npm run job:renewal-sweep` runs one sweep (`-- --any-hour`
+  to ignore the hours, for QA); like every job script it uses `.env`, so never point it at a shared DB by accident.
+  Without `REDIS_URL` no pushes are queued, but the lists still work. After pulling this, re-seed dev, e2e and
+  staging (`npm run seed`) to get Meera's three sent reminders; Aarav has none, so his first sweep sends `d7`.
 - Known baseline: 5 tests in `src/inquiries.test.ts` fail when the real date is later than the fixed test clock
   (2026-12-16); they are unrelated to finance.

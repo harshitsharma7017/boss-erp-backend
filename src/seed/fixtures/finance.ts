@@ -411,6 +411,42 @@ export function buildFinance(now: Date) {
       at: m.createdAt,
     }));
 
+  // Meera (overdue) already had her 7-day, 3-day and end-date reminders, sent as app notifications
+  // with no outside message. Aarav has none: his 7-day stage is due today, so the first sweep sends
+  // it (and Meera's overdue one), which is what the renewals e2e looks for.
+  const meera = memberships.find((m) => m.memberId.equals(byKey('meera')._id))!;
+  const sentOn = (date: string) => new Date(`${date}T04:00:00Z`); // 09:30 IST
+  const reminderStages = [
+    ['d7', -7],
+    ['d3', -3],
+    ['d0', 0],
+  ] as const;
+  const notifications = reminderStages.map(([stage, offset], i) => ({
+    _id: oid(KIND.notification, i + 1),
+    userId: meera.memberId,
+    type: 'renewal_reminder' as const,
+    payload: {
+      membershipId: String(meera._id),
+      stage,
+      endDate: meera.endDate,
+      planName: meera.plan.name,
+    },
+    push: { status: 'skipped' as const, attempts: 0, lastError: null },
+    sentAt: null,
+    readAt: stage === 'd0' ? null : sentOn(addDays(meera.endDate, offset + 1)),
+    createdAt: sentOn(addDays(meera.endDate, offset)),
+  }));
+  const renewalReminders = reminderStages.map(([stage, offset], i) => ({
+    _id: oid(KIND.renewalReminder, i + 1),
+    membershipId: meera._id,
+    memberId: meera.memberId,
+    stage,
+    status: 'sent' as const,
+    notificationId: notifications[i]!._id,
+    message: 'not_configured' as const,
+    at: sentOn(addDays(meera.endDate, offset)),
+  }));
+
   const counters = [...seq.entries()].map(([fy, n]) => ({ _id: receiptCounterId(fy), seq: n }));
   const businessSettings = [
     { key: 'default', trainerClientLimit: 25, updatedBy: owner, createdAt: now, updatedAt: now },
@@ -425,5 +461,7 @@ export function buildFinance(now: Date) {
     assignments,
     counters,
     businessSettings,
+    renewalReminders,
+    notifications,
   };
 }

@@ -30,6 +30,8 @@ export const KIND = {
   staffTarget: 26,
   task: 27,
   measurement: 28,
+  renewalReminder: 29,
+  notification: 30,
 } as const;
 
 export function oid(kind: number, n: number): Types.ObjectId {

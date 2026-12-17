@@ -10,6 +10,10 @@ import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
 import { AuditLog } from './models/audit-log';
 import { BuddyProfile } from './models/buddy-profile';
 import { User } from './models/user';
+import { runRenewalSweep } from './jobs/handlers/renewal-sweep';
+import { disabledMessageChannel } from './services/messaging/channel';
+import { Notifier } from './services/notifier';
+import { RecordingJobQueue } from './test/recording-queue';
 import { clearBuddy, memberAgent, seedProfile, syncBuddyIndexes } from './test/buddy-helpers';
 import { TODAY, analyzeAs, dietApp, postMeal } from './test/diet-helpers';
 import { createTrainer, seedRosterBasics, send } from './test/roster-helpers';
@@ -17,6 +21,7 @@ import {
   FIN_NOW,
   FIN_TODAY,
   clearFinance,
+  insertMembership,
   seedCatalog,
   syncFinanceIndexes,
 } from './test/finance-helpers';
@@ -272,6 +277,15 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'get', path: `/api/admin/payments/${ID}/receipt`, allowed: ['owner', 'admin'] },
   { method: 'get', path: '/api/admin/trainers/load', allowed: ['owner', 'admin'] },
   { method: 'get', path: `/api/admin/trainers/${ID}/clients`, allowed: ['owner', 'admin'] },
+  // Renewals: the list carries the member's phone (staff who manage members only).
+  { method: 'get', path: '/api/admin/renewals', allowed: ['owner', 'admin'], phoneOk: true },
+  { method: 'get', path: '/api/admin/renewals/count', allowed: ['owner', 'admin'] },
+  {
+    method: 'post',
+    path: `/api/admin/renewals/${ID}/contacts`,
+    allowed: ['owner', 'admin'],
+    body: {},
+  },
   { method: 'get', path: '/api/admin/business-settings', allowed: ['owner'] },
   { method: 'patch', path: '/api/admin/business-settings', allowed: ['owner'], body: {} },
   { method: 'get', path: '/api/trainer/clients', allowed: ['trainer'] },
@@ -1008,7 +1022,7 @@ describe('FIN-X no finance or personal data leaks (phase A)', () => {
       const agentsByRole: Record<TestRole, Agent> = { owner, admin, trainer, member: kabir };
       // Every GET outside the finance endpoints, as every role that may call it.
       const financePath =
-        /\/admin\/(catalog|members|memberships|payments|trainers|business-settings)|\/trainer\/|\/members\/me\/(membership|payments)/;
+        /\/admin\/(catalog|members|memberships|payments|trainers|business-settings|renewals)|\/trainer\/|\/members\/me\/(membership|payments)/;
       for (const e of ENDPOINTS.filter((x) => x.method === 'get' && !financePath.test(x.path))) {
         for (const role of e.allowed) {
           scan(`${role} GET ${e.path}`, (await agentsByRole[role].get(e.path)).text);
@@ -1101,6 +1115,131 @@ describe('FIN-X no finance or personal data leaks (phase A)', () => {
       expect(text).not.toMatch(/@/);
       expect(text).not.toMatch(/9\d{9}/);
       expect(text).not.toContain('"mm"');
+    } finally {
+      await fa.cleanup();
+    }
+  });
+});
+
+describe('FIN-X renewals: no finance or personal data leaks (phase B)', () => {
+  it('keeps the phone on the staff list only and the plan and money out of every other response', async () => {
+    await clearBuddy();
+    await seedChannels();
+    await syncFinanceIndexes();
+    await clearFinance();
+    const fa = await feedApp({ clock: () => FIN_NOW });
+    try {
+      const { agent: aarav, user: aaravUser } = await eligibleMember(fa.app, 'Aarav');
+      const { agent: kabir } = await eligibleMember(fa.app, 'Kabir');
+      await createUser('owner');
+      await createUser('admin');
+      await createUser('trainer');
+      const owner = await loginAs(fa.app, 'owner');
+      const admin = await loginAs(fa.app, 'admin');
+      const trainer = await loginAs(fa.app, 'trainer');
+      const PLAN = 'Quillplan Renewal Gold';
+      const aaravPhone = (await User.findById(aaravUser.id).select('+phone'))!.phone!;
+
+      // Aarav's membership ends in 3 days, at a distinctive price; the sweep sends the d3 reminder.
+      const membership = await insertMembership(aaravUser.id, addDays(FIN_TODAY, 3), {
+        plan: {
+          planId: aaravUser._id,
+          name: PLAN,
+          modeId: aaravUser._id,
+          modeName: 'Gym',
+          durationMonths: 3,
+          feePaise: 1234500,
+        },
+        pricePaise: 1234500,
+        paidPaise: 98765,
+      });
+      const queue = new RecordingJobQueue();
+      const swept = await runRenewalSweep(FIN_NOW, {
+        notifier: new Notifier(queue),
+        channel: disabledMessageChannel,
+      });
+      expect(swept.sent).toBe(1);
+      const contact = await send(admin, 'post', `/api/admin/renewals/${membership.id}/contacts`, {
+        channel: 'whatsapp',
+      });
+      expect(contact.status).toBe(201);
+
+      // Sanity: staff do see the phone, the plan and the money, so the sweeps below are not vacuous.
+      for (const agent of [owner, admin]) {
+        const list = await agent.get('/api/admin/renewals?view=due');
+        expect(list.body.rows[0].member.phone).toBe(aaravPhone);
+        const dump = JSON.stringify(list.body);
+        expect(dump).toContain(PLAN);
+        expect(dump).toContain('1234500');
+        expect(list.body.rows[0].lastReminder.stage).toBe('d3');
+        expect(list.body.rows[0].lastContact.channel).toBe('whatsapp');
+      }
+
+      // The phone is only ever on the renewals list: not on the count, the contact reply, or anywhere
+      // else. The list passes the personal-data sweep once its one phone field is removed.
+      const list = (await owner.get('/api/admin/renewals?view=due')).body;
+      for (const row of list.rows) delete row.member.phone;
+      assertNoPersonalData(list, { path: 'GET /admin/renewals (phone removed)' });
+      assertNoPersonalData((await owner.get('/api/admin/renewals/count')).body, {
+        path: 'GET /admin/renewals/count',
+      });
+      assertNoPersonalData(contact.body, { path: 'POST /admin/renewals/:id/contacts' });
+      expect(JSON.stringify(contact.body)).not.toContain(PLAN);
+
+      // The member's own reminder: plan name and end date, no amounts, no contact data.
+      const mine = await aarav.get('/api/notifications');
+      expect(mine.status).toBe(200);
+      const reminder = mine.body.items.find((n: { type: string }) => n.type === 'renewal_reminder');
+      expect(reminder.payload).toEqual({
+        membershipId: membership.id,
+        stage: 'd3',
+        endDate: addDays(FIN_TODAY, 3),
+        planName: PLAN,
+      });
+      assertNoPersonalData(mine.body, { path: 'GET /notifications (own reminder)' });
+      expect(mine.text).not.toMatch(/1234500|98765|paise|balance/i);
+
+      // Everyone else: no reminder, plan name, money or phone in any other response.
+      const leaks = [PLAN, '1234500', '98765', membership.id, 'renewal_reminder', aaravPhone];
+      const scan = (label: string, text: string) => {
+        for (const m of leaks) expect(text, `${label} leaks ${m}`).not.toContain(m);
+      };
+      const financePath =
+        /\/admin\/(catalog|members|memberships|payments|trainers|business-settings|renewals)|\/trainer\/|\/members\/me\/(membership|payments)/;
+      const agentsByRole: Record<TestRole, Agent> = { owner, admin, trainer, member: kabir };
+      for (const e of ENDPOINTS.filter((x) => x.method === 'get' && !financePath.test(x.path))) {
+        for (const role of e.allowed) {
+          scan(`${role} GET ${e.path}`, (await agentsByRole[role].get(e.path)).text);
+        }
+      }
+      for (const path of [
+        '/api/feed',
+        '/api/notifications',
+        '/api/buddy/top-match',
+        '/api/events',
+        '/api/members/me/dashboard',
+      ]) {
+        scan(`other member GET ${path}`, (await kabir.get(path)).text);
+      }
+      for (const path of ['/api/feed', '/api/buddy/top-match', '/api/members/me/dashboard']) {
+        scan(`reminded member GET ${path}`, (await aarav.get(path)).text);
+      }
+      // Trainers and members never reach the renewals endpoints.
+      for (const agent of [trainer, kabir, aarav]) {
+        for (const path of ['/api/admin/renewals', '/api/admin/renewals/count']) {
+          expect((await agent.get(path)).status).toBe(403);
+        }
+      }
+
+      // The audit row holds the membership id and the channel only.
+      const rows = await AuditLog.find({ action: 'renewal.contact' }).lean();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.after).toEqual({ membershipId: membership.id, channel: 'whatsapp' });
+      const text = JSON.stringify(rows);
+      expect(text).not.toContain(aaravPhone);
+      expect(text).not.toContain('Aarav');
+      expect(text).not.toContain(PLAN);
+      expect(text).not.toMatch(/@/);
     } finally {
       await fa.cleanup();
     }

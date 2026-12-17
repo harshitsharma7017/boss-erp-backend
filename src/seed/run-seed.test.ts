@@ -18,6 +18,11 @@ import { runSeed } from './run-seed';
 import { CheckIn } from '../models/check-in';
 import { GymEventModel } from '../models/event';
 import { Inquiry } from '../models/inquiry';
+import { Notification } from '../models/notification';
+import { runRenewalSweep } from '../jobs/handlers/renewal-sweep';
+import { disabledMessageChannel } from '../services/messaging/channel';
+import { Notifier } from '../services/notifier';
+import { RecordingJobQueue } from '../test/recording-queue';
 import { MealLog } from '../models/meal-log';
 import { daySummary } from '../services/diet/summary';
 import { myRank } from '../services/checkins/rank';
@@ -261,5 +266,46 @@ describe('runSeed finance (X-04 phase A)', () => {
     expect((await agent.get('/api/admin/business-settings')).body).toMatchObject({
       trainerClientLimit: 25,
     });
+  }, 120_000);
+});
+
+describe('runSeed renewals (X-04 phase B)', () => {
+  it('seeds the reminders of Meera; the first sweep sends the d7 of Aarav and the overdue of Meera, once', async () => {
+    const now = new Date('2026-12-14T07:30:00Z'); // 13:00 IST: inside the reminder hours
+    await runSeed(store, now, 'Seed-Password-1');
+    expect(await Notification.countDocuments({ type: 'renewal_reminder' })).toBe(3);
+
+    const app = createApp({ env: testEnv(), clock: () => now });
+    const owner = request.agent(app);
+    expect((await login(owner, 'owner@boss.local', 'Seed-Password-1')).status).toBe(200);
+
+    const due = (await owner.get('/api/admin/renewals?view=due')).body.rows;
+    expect(due.map((r: { member: { firstName: string } }) => r.member.firstName)).toEqual([
+      'Aarav',
+    ]);
+    expect(due[0].lastReminder).toBeNull();
+    expect(due[0].member.phone).toMatch(/^\+91/);
+    const overdue = (await owner.get('/api/admin/renewals?view=overdue')).body.rows;
+    expect(overdue[0].lastReminder).toMatchObject({ stage: 'd0', message: 'not_configured' });
+    expect(
+      (await owner.get('/api/admin/renewals?view=lapsed')).body.rows.map(
+        (r: { member: { firstName: string } }) => r.member.firstName,
+      ),
+    ).toEqual(['Rohan']);
+    expect((await owner.get('/api/admin/renewals/count')).body).toEqual({ due: 1, overdue: 1 });
+
+    const queue = new RecordingJobQueue();
+    const deps = { notifier: new Notifier(queue), channel: disabledMessageChannel };
+    expect(await runRenewalSweep(now, deps)).toMatchObject({ sent: 2, skipped: 0, failed: 0 });
+    expect(await runRenewalSweep(now, deps)).toMatchObject({ sent: 0, skipped: 0 });
+    expect(queue.pushes).toHaveLength(2);
+
+    const meera = request.agent(app);
+    expect((await login(meera, 'meera@boss.local', 'Seed-Password-1')).status).toBe(200);
+    const stages = (await meera.get('/api/notifications')).body.items
+      .filter((n: { type: string }) => n.type === 'renewal_reminder')
+      .map((n: { payload: { stage: string } }) => n.payload.stage)
+      .sort();
+    expect(stages).toEqual(['d0', 'd3', 'd7', 'overdue']);
   }, 120_000);
 });

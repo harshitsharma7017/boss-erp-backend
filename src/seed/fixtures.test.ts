@@ -443,3 +443,50 @@ describe('finance fixtures (X-04 phase A)', () => {
     expect(fin.businessSettings[0]?.trainerClientLimit).toBe(25);
   });
 });
+
+describe('renewal reminder fixtures (X-04 phase B)', () => {
+  const fin = buildFixtures(new Date('2026-12-14T07:30:00Z')).finance;
+  const meera = byKey('meera')._id;
+
+  it('records the 7-day, 3-day and end-date reminders of Meera as sent, with no outside message', () => {
+    expect(fin.renewalReminders.map((r) => [r.stage, r.status, r.message])).toEqual([
+      ['d7', 'sent', 'not_configured'],
+      ['d3', 'sent', 'not_configured'],
+      ['d0', 'sent', 'not_configured'],
+    ]);
+    const membership = fin.memberships.find((m) => m.memberId.equals(meera))!;
+    for (const r of fin.renewalReminders) {
+      expect(r.memberId.equals(meera)).toBe(true);
+      expect(r.membershipId.equals(membership._id)).toBe(true);
+    }
+    // Each reminder points at a notification that exists, for Meera, with the plan and end date only.
+    for (const r of fin.renewalReminders) {
+      const n = fin.notifications.find((x) => x._id.equals(r.notificationId))!;
+      expect(n.userId.equals(meera)).toBe(true);
+      expect(n.type).toBe('renewal_reminder');
+      expect(n.payload).toEqual({
+        membershipId: String(membership._id),
+        stage: r.stage,
+        endDate: membership.endDate,
+        planName: 'Pilates 1 month',
+      });
+      expect(n.createdAt).toEqual(r.at);
+    }
+    expect(fin.notifications.map((n) => n.readAt !== null)).toEqual([true, true, false]);
+  });
+
+  it('leaves Aarav with none, so the first sweep sends his 7-day reminder', () => {
+    const aarav = byKey('aarav')._id;
+    expect(fin.renewalReminders.some((r) => r.memberId.equals(aarav))).toBe(false);
+    expect(fin.notifications.some((n) => n.userId.equals(aarav))).toBe(false);
+  });
+
+  it('dates the reminders relative to the seed day', () => {
+    const later = buildFixtures(new Date('2027-02-20T07:30:00Z')).finance;
+    expect(later.renewalReminders.map((r) => r.at.toISOString().slice(0, 10))).toEqual([
+      '2027-02-10',
+      '2027-02-14',
+      '2027-02-17',
+    ]);
+  });
+});
