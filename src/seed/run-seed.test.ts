@@ -60,6 +60,12 @@ describe('runSeed', () => {
     expect(await db.collection('check_in_stats').countDocuments()).toBe(5);
     expect(await db.collection('events').countDocuments()).toBe(3);
     expect(await db.collection('inquiries').countDocuments()).toBe(6);
+    expect(await db.collection('modes').countDocuments()).toBe(2);
+    expect(await db.collection('plans').countDocuments()).toBe(7);
+    expect(await db.collection('batches').countDocuments()).toBe(4);
+    expect(await db.collection('offers').countDocuments()).toBe(3);
+    expect(await db.collection('memberships').countDocuments()).toBe(7);
+    expect(await db.collection('payments').countDocuments()).toBe(13);
     expect(await db.collection('postLikes').countDocuments()).toBeGreaterThan(100);
     expect(await User.findOne({ role: 'owner' })).toMatchObject({ firstName: 'Boss' });
   }, 120_000); // two full seeds through the image pipeline; slow when the suite runs in parallel
@@ -213,5 +219,47 @@ describe('runSeed inquiries (INQ-20)', () => {
     const aarav = (await agent.get(`/api/admin/inquiries/${enrolled[0].id}`)).body.inquiry;
     expect(aarav.member).toMatchObject({ firstName: 'Aarav' });
     expect((await agent.get('/api/admin/inquiries?view=lost')).body.inquiries).toHaveLength(1);
+  }, 120_000);
+});
+
+describe('runSeed finance (X-04 phase A)', () => {
+  it('seeds the catalog and memberships whose renewal states come out right through the API', async () => {
+    const now = new Date('2026-12-14T07:30:00Z');
+    await runSeed(store, now, 'Seed-Password-1');
+    const app = createApp({ env: testEnv(), clock: () => now });
+    const agent = request.agent(app);
+    expect((await login(agent, 'owner@boss.local', 'Seed-Password-1')).status).toBe(200);
+
+    const catalog = (await agent.get('/api/admin/catalog')).body;
+    expect(catalog.modes.map((m: { name: string }) => m.name)).toEqual(['Gym', 'Pilates']);
+    expect(catalog.modes.every((m: { preset: unknown }) => m.preset)).toBe(true);
+
+    const rows = async (view: string) =>
+      (
+        (await agent.get(`/api/admin/members?view=${view}`)).body.members as {
+          member: { firstName: string };
+          current: { renewal: string | null; state: string } | null;
+          balancePaise: number;
+        }[]
+      ).map((r) => r.member.firstName);
+    expect(await rows('due')).toEqual(['Aarav']);
+    expect(await rows('overdue')).toEqual(['Meera']);
+    expect(await rows('lapsed')).toEqual(['Rohan']);
+    expect(await rows('none')).toEqual(['Ishaan']);
+    expect(await rows('dues')).toEqual(['Diya']);
+    const all = (await agent.get('/api/admin/members?view=all')).body.members;
+    const diya = all.find((r: { member: { firstName: string } }) => r.member.firstName === 'Diya');
+    expect(diya.balancePaise).toBe(500_000);
+    expect(diya.current.plan.name).toBe('Pilates 12 months');
+
+    const payments = (await agent.get('/api/admin/payments?from=2026-01-01&to=2026-12-14')).body;
+    expect(payments.payments.length).toBe(13);
+    expect(payments.payments.filter((p: { voided: boolean }) => p.voided)).toHaveLength(1);
+
+    const load = (await agent.get('/api/admin/trainers/load')).body;
+    expect(JSON.stringify(load)).toContain('Rahul');
+    expect((await agent.get('/api/admin/business-settings')).body).toMatchObject({
+      trainerClientLimit: 25,
+    });
   }, 120_000);
 });

@@ -5,6 +5,7 @@ import { assertNoPhone } from '../test/assert-no-phone';
 import { extractTags } from '../domain/feed/tags';
 import { buildFixtures, type Fixtures } from './fixtures';
 import { byKey } from './fixtures/users';
+import { referenceAllowed } from '../domain/finance/receipt';
 
 const NOW = new Date('2026-12-10T08:00:00.000Z'); // Thursday
 const f: Fixtures = buildFixtures(NOW);
@@ -372,5 +373,73 @@ describe('inquiry fixtures (INQ-20)', () => {
     const later = buildFixtures(new Date('2027-01-20T07:30:00Z')).inquiries;
     expect(later[0]!.followUpOn).toEqual(new Date('2027-01-20T00:00:00Z'));
     expect(later[1]!.followUpOn).toEqual(new Date('2027-01-18T00:00:00Z'));
+  });
+});
+
+describe('finance fixtures (X-04 phase A)', () => {
+  const fin = buildFixtures(new Date('2026-12-14T07:30:00Z')).finance;
+  const today = '2026-12-14';
+
+  it('has two modes with default plan and batch, seven plans, four batches and three offers', () => {
+    expect(fin.modes.map((m) => m.name)).toEqual(['Gym', 'Pilates']);
+    expect(fin.plans).toHaveLength(7);
+    expect(fin.batches).toHaveLength(4);
+    expect(fin.offers.map((o) => [o.name, o.active])).toEqual([
+      ['New Year 10%', true],
+      ['Flat ₹500 off annual', true],
+      ['Monsoon 15%', false],
+    ]);
+    for (const m of fin.modes) {
+      expect(fin.plans.some((p) => p.modeId.equals(m._id))).toBe(true);
+    }
+  });
+
+  it('dates the memberships so Aarav ends in 7 days, Meera 3 days ago and Rohan 40 days ago', () => {
+    const endOf = (key: string) =>
+      fin.memberships
+        .filter((m) => m.memberId.equals(byKey(key)._id))
+        .map((m) => m.endDate)
+        .sort()
+        .at(-1);
+    expect(endOf('aarav')).toBe('2026-12-21');
+    expect(endOf('meera')).toBe('2026-12-11');
+    expect(endOf('rohan')).toBe('2026-11-04');
+    expect(fin.memberships.some((m) => m.memberId.equals(byKey('ishaan')._id))).toBe(false);
+    expect(fin.memberships.filter((m) => m.source === 'migrated')).toHaveLength(1);
+    expect(today).toBe('2026-12-14');
+  });
+
+  it('keeps paidPaise equal to the live payments and leaves Diya owing 5,000', () => {
+    for (const m of fin.memberships) {
+      const live = fin.payments
+        .filter((p) => p.membershipId.equals(m._id) && !p.voidedAt)
+        .reduce((s, p) => s + p.amountPaise, 0);
+      expect(m.paidPaise).toBe(live);
+    }
+    const owed = fin.memberships
+      .filter((m) => m.memberId.equals(byKey('diya')._id))
+      .reduce((s, m) => s + m.pricePaise - m.priorPaidPaise - m.paidPaise, 0);
+    expect(owed).toBe(500_000);
+  });
+
+  it('numbers receipts per financial year in date order, with the counter at the last number', () => {
+    const live = [...fin.payments].sort((a, b) => a.receivedOn.localeCompare(b.receivedOn));
+    const byFy = new Map<string, string[]>();
+    for (const p of live) {
+      const fy = p.receiptNo.split('/')[1]!;
+      byFy.set(fy, [...(byFy.get(fy) ?? []), p.receiptNo]);
+    }
+    for (const [fy, nos] of byFy) {
+      expect(nos.map((n) => Number(n.split('/')[2]))).toEqual(nos.map((_, i) => i + 1));
+      expect(fin.counters.find((c) => c._id === `receipt:${fy}`)?.seq).toBe(nos.length);
+    }
+    expect(fin.payments.filter((p) => p.voidedAt)).toHaveLength(1);
+    expect(fin.payments.find((p) => p.voidedAt)?.voidReason).toBeTruthy();
+  });
+
+  it('only uses references the API would accept', () => {
+    for (const p of fin.payments)
+      expect(p.reference === null || referenceAllowed(p.reference)).toBe(true);
+    expect(fin.businessSettings[0]?.trainerClientLimit).toBe(25);
   });
 });

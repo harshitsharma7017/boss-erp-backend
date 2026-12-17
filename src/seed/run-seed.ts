@@ -204,6 +204,15 @@ export async function runSeed(
   await GymEventModel.insertMany(events);
   await MealLog.insertMany(meals);
   await Inquiry.insertMany(f.inquiries);
+  await Mode.insertMany(f.finance.modes);
+  await Plan.insertMany(f.finance.plans);
+  await Batch.insertMany(f.finance.batches);
+  await Offer.insertMany(f.finance.offers);
+  await Membership.insertMany(f.finance.memberships);
+  await Payment.insertMany(f.finance.payments);
+  await TrainerAssignment.insertMany(f.finance.assignments);
+  await Counter.insertMany(f.finance.counters);
+  await BusinessSettings.insertMany(f.finance.businessSettings);
   await CheckIn.insertMany(f.checkIns);
   await recomputeAllStats();
   // Reports carry the snapshot POST /reports takes; reported photos are held as evidence.
