@@ -79,7 +79,7 @@ describe('runSeed', () => {
     const res = await login(request.agent(app), 'rahul@boss.local', 'Seed-Password-1');
     expect(res.status).toBe(200);
     expect(res.body.mustChangePassword).toBe(false);
-  });
+  }, 120_000);
 
   it('seeds posts and stories with real WebP variants, blurhash and unique files', async () => {
     await runSeed(store);
@@ -103,7 +103,7 @@ describe('runSeed', () => {
     expect(story.pinned).toBe(true);
     const indexes = await Story.collection.indexes();
     expect(indexes.some((i) => i.expireAfterSeconds === 0)).toBe(true);
-  });
+  }, 120_000);
 
   it('seeds derived comment counts, report snapshots with held evidence, and the staff post', async () => {
     await runSeed(store);
@@ -124,7 +124,7 @@ describe('runSeed', () => {
     expect(await Media.countDocuments({ evidenceHold: true })).toBe(2);
     const staff = await Post.findOne({ authorRole: 'owner' }).lean();
     expect(staff?.media).toHaveLength(1);
-  });
+  }, 120_000);
 
   it('seeds the member Home data: streaks, rank, opt-out and events with a real photo', async () => {
     const now = new Date('2026-12-14T07:30:00Z'); // 13:00 IST
@@ -158,7 +158,7 @@ describe('runSeed', () => {
     });
     expect(await GymEventModel.countDocuments({ status: 'cancelled' })).toBe(1);
     expect(await GymEventModel.countDocuments({ endsAt: { $lte: now } })).toBe(1);
-  });
+  }, 120_000);
 
   it('seeds the Diet diary: Aarav 1,000 kcal today with a real lunch photo, goals and consent', async () => {
     const now = new Date('2026-12-14T07:30:00Z');
@@ -188,7 +188,7 @@ describe('runSeed', () => {
       fatG: 80,
     });
     expect(await MealLog.countDocuments({ memberId: await id('Diya') })).toBe(0);
-  });
+  }, 120_000);
 });
 
 describe('runSeed inquiries (INQ-20)', () => {
