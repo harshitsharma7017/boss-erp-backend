@@ -1,5 +1,8 @@
 import { Router } from 'express';
 import {
+  myMembershipSchema,
+  myPaymentsSchema,
+  receiptSchema,
   memberDashboardSchema,
   memberPreferencesSchema,
   updateMemberPreferencesSchema,
@@ -10,6 +13,8 @@ import { requireAuth, requireRole } from '../middleware/auth';
 import { User } from '../models/user';
 import { memberDashboard } from '../services/dashboard';
 import { writeLimit } from '../services/feed/write-limit';
+import { receiptFor } from '../services/finance/payments';
+import { myMembership, myPayments } from '../services/finance/self';
 
 /** The signed-in member's own settings and Home data. Mounted at /members. */
 export function membersRouter({ env, clock }: AppContext): Router {
@@ -40,6 +45,19 @@ export function membersRouter({ env, clock }: AppContext): Router {
       });
     }
     res.json(memberPreferencesSchema.parse({ rankingOptOut }));
+  });
+
+  // Own membership, payments and receipts (finance). Another member's receipt id is a 404.
+  router.get('/me/membership', async (req, res) => {
+    res.json(myMembershipSchema.parse(await myMembership(req.user!.id, clock())));
+  });
+
+  router.get('/me/payments', async (req, res) => {
+    res.json(myPaymentsSchema.parse(await myPayments(req.user!.id)));
+  });
+
+  router.get('/me/payments/:id/receipt', async (req, res) => {
+    res.json(receiptSchema.parse(await receiptFor(String(req.params.id), req.user!.id)));
   });
 
   return router;

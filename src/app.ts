@@ -43,6 +43,7 @@ import { rosterRouter } from './routes/roster';
 import { settingsRouter } from './routes/settings';
 import { shiftTypesRouter } from './routes/shift-types';
 import { reportsRouter } from './routes/reports';
+import { trainerClientsRouter } from './routes/trainer-clients';
 import { usersRouter } from './routes/users';
 
 export interface AppDeps {
@@ -108,6 +109,7 @@ export function createApp({
   api.use('/check-ins', checkInsRouter(ctx));
   api.use('/events', eventsRouter(ctx));
   api.use('/members', membersRouter(ctx));
+  api.use('/trainer', trainerClientsRouter(ctx));
   api.use('/diet', dietRouter(ctx));
   api.use('/requests', requestsRouter(ctx));
   api.use('/notifications', notificationsRouter(env));

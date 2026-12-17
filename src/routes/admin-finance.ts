@@ -5,7 +5,11 @@ import {
   createBatchSchema,
   createModeSchema,
   createOfferSchema,
+  businessSettingsSchema,
   createMemberResponseSchema,
+  trainerClientsSchema,
+  trainerLoadSchema,
+  updateBusinessSettingsSchema,
   createMemberWithMembershipSchema,
   createMembershipSchema,
   memberDetailSchema,
@@ -45,6 +49,14 @@ import {
   voidMembership,
 } from '../services/finance/memberships';
 import { listPayments, receiptFor, recordPayment, voidPayment } from '../services/finance/payments';
+import {
+  assertTrainer,
+  clientsOf,
+  loadRows,
+  setTrainerClientLimit,
+  trainerClientLimit,
+} from '../services/finance/trainers';
+import { audit } from '../lib/audit';
 import {
   batchResponse,
   createBatch,
@@ -240,6 +252,40 @@ export function adminFinanceRouter(ctx: AppContext): Router {
     res.json(
       memberDetailSchema.parse(await memberDetail(req.user!, String(req.params.id), ctx.clock())),
     );
+  });
+
+  // Trainer load and clients
+
+  router.get('/trainers/load', ...staff, async (_req, res) => {
+    res.json(trainerLoadSchema.parse(await loadRows(today())));
+  });
+
+  router.get('/trainers/:id/clients', ...staff, async (req, res) => {
+    const id = String(req.params.id);
+    await assertTrainer(id);
+    res.json(trainerClientsSchema.parse(await clientsOf(id, today())));
+  });
+
+  // Business settings
+
+  router.get('/business-settings', ...owner, async (_req, res) => {
+    res.json(businessSettingsSchema.parse({ trainerClientLimit: await trainerClientLimit() }));
+  });
+
+  router.patch('/business-settings', ...owner, async (req, res) => {
+    const { trainerClientLimit: limit } = updateBusinessSettingsSchema.parse(req.body);
+    const { before, id } = await setTrainerClientLimit(limit, req.user!.id);
+    if (before !== limit) {
+      await audit({
+        actorId: req.user!.id,
+        action: 'business_settings.update',
+        entity: 'business_settings',
+        entityId: id,
+        before: { trainerClientLimit: before },
+        after: { trainerClientLimit: limit },
+      });
+    }
+    res.json(businessSettingsSchema.parse({ trainerClientLimit: limit }));
   });
 
   return router;
