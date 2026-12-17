@@ -67,3 +67,19 @@ Rules:
   in the enrol response. Lost inquiries are deleted by a TTL index 180 days after they are marked lost (no job), and
   enrolled inquiries lose their contact fields. There are no reminders: the nav shows `GET /admin/inquiries/due-count`.
   After pulling this feature, re-seed dev, e2e and staging (`npm run seed`) to get the six demo inquiries.
+- Finance (modes, plans, batches, offers, memberships, payments, trainer load; `docs/finance-analytics-plan.md`,
+  phase A): all money is integer paise (`MONEY_MAX_PAISE` 1e9, never floats), dates are IST `YYYY-MM-DD`. Catalog
+  writes, membership voids, payment voids and the business settings (trainer client limit) are owner only; admin sells
+  memberships, records payments and reads the catalog. Memberships keep a snapshot of plan, offer and batch, so editing
+  the catalog never changes a sold membership; `paidPaise` is a cache recomputed from live payments inside the
+  transaction, and a membership's state (upcoming, active, expired, void) and renewal (due, overdue, lapsed) are derived,
+  never stored. A `migrated` membership (owner only) records one that began before the app, with `priorPaidPaise`.
+  Receipt numbers are `BOSS/<FY>/<6 digits>` from the `counters` collection, taken inside the payment transaction (the FY
+  is that of the day it is recorded). Writes are idempotent on `(user, clientId)` (a replay answers 200). Trainer
+  clients (`GET /trainer/clients`, trainer only) are members whose live active membership names the trainer; no
+  endpoint outside the member detail (`GET /admin/members/:id`, owner and admin) returns a phone number, and no finance
+  data is returned by buddy, feed, event, dashboard or notification endpoints. Audit rows hold ids and amounts only,
+  never names, notes or references. Never run `npm run seed` against a shared DB without meaning to: after pulling this,
+  re-seed dev, e2e and staging to get the catalog, seven memberships and thirteen payments.
+- Known baseline: 5 tests in `src/inquiries.test.ts` fail when the real date is later than the fixed test clock
+  (2026-12-16); they are unrelated to finance.
