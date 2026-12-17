@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Types } from 'mongoose';
 import type request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
 import { addDays } from './domain/roster-rules';
 import { AuditLog } from './models/audit-log';
@@ -174,7 +174,7 @@ describe('GET /admin/inquiries views (INQ-03)', () => {
     const today = await seedInquiry({ name: 'Today', followUpOn: followUpDate(0) });
     const late = await seedInquiry({ name: 'Late', followUpOn: followUpDate(-2) });
     await seedInquiry({ name: 'Later', followUpOn: followUpDate(1) });
-    await seedInquiry({ name: 'Gone', status: 'lost', closedAt: new Date() });
+    await seedInquiry({ name: 'Gone', status: 'lost', closedAt: INQUIRY_NOW });
     const body = await view('due');
     expect(body.inquiries.map((i: { name: string }) => i.name)).toEqual(['Late', 'Today']);
     expect(body.inquiries.map((i: { due: string }) => i.due)).toEqual(['overdue', 'today']);
@@ -188,6 +188,19 @@ describe('GET /admin/inquiries views (INQ-03)', () => {
     await seedInquiry({ name: 'Later', followUpOn: followUpDate(3) });
     const res = await get(admin, base);
     expect(res.body.inquiries.map((i: { name: string }) => i.name)).toEqual(['Today']);
+  });
+
+  it('seeds on the test clock whatever the real date is', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-06-15T06:00:00Z') });
+    try {
+      await seedInquiry({ name: 'Today' });
+      await seedInquiry({ name: 'Late', followUpOn: followUpDate(-1) });
+    } finally {
+      vi.useRealTimers();
+    }
+    const body = await view('due');
+    expect(body.inquiries.map((i: { due: string }) => i.due)).toEqual(['overdue', 'today']);
+    expect(body.inquiries[1].followUpOn).toBe(INQUIRY_TODAY);
   });
 
   it('flips from today to overdue at 18:30Z', async () => {
@@ -263,7 +276,7 @@ describe('search (INQ-04)', () => {
     expect(await names('(R)')).toEqual(['Sneha (R)']);
   });
   it('searches within the view only', async () => {
-    await seedInquiry({ name: 'Karan Lost', status: 'lost', closedAt: new Date() });
+    await seedInquiry({ name: 'Karan Lost', status: 'lost', closedAt: INQUIRY_NOW });
     expect(await names('karan')).toEqual(['Karan Mehta']);
   });
   it('rejects a one-character query', async () => {
@@ -371,7 +384,7 @@ describe('POST /admin/inquiries/:id/follow-ups (INQ-06)', () => {
   it('holds at most 100 entries', async () => {
     const id = await make();
     const entry = () => ({
-      at: new Date(),
+      at: INQUIRY_NOW,
       by: new Types.ObjectId(),
       note: 'n',
       nextFollowUpOn: followUpDate(1),
@@ -501,7 +514,7 @@ describe('POST /admin/inquiries/:id/lose (INQ-08, INQ-14)', () => {
 describe('DELETE /admin/inquiries/:id (INQ-13)', () => {
   it('lets the owner delete any inquiry at once and audits the status', async () => {
     const open = (await postInquiry(admin)).body.inquiry.id;
-    const lost = await seedInquiry({ status: 'lost', closedAt: new Date() });
+    const lost = await seedInquiry({ status: 'lost', closedAt: INQUIRY_NOW });
     for (const id of [open, String(lost._id)]) {
       const res = await send(owner, 'delete', `${base}/${id}`);
       expect(res.status).toBe(204);
@@ -533,7 +546,7 @@ describe('GET /admin/inquiries/due-count (INQ-17)', () => {
     await seedInquiry({ followUpOn: followUpDate(0) });
     await seedInquiry({ followUpOn: followUpDate(-3) });
     await seedInquiry({ followUpOn: followUpDate(2) });
-    await seedInquiry({ status: 'lost', closedAt: new Date() });
+    await seedInquiry({ status: 'lost', closedAt: INQUIRY_NOW });
     const res = await get(owner, `${base}/due-count`);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ count: 2 });

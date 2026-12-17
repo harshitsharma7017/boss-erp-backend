@@ -324,7 +324,7 @@ describe('match and link (INQ-11)', () => {
       code: 'already_enrolled',
       userId: String(memberUser._id),
     });
-    const lost = await seedInquiry({ status: 'lost', closedAt: new Date() });
+    const lost = await seedInquiry({ status: 'lost', closedAt: INQUIRY_NOW });
     const res = await send(admin, 'post', `${base}/${lost._id}/link`, {
       userId: String(memberUser._id),
     });

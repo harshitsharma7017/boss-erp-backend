@@ -9,13 +9,20 @@ import { send } from './roster-helpers';
 /** The unique partial index must be built before the duplicate tests run. */
 export const syncInquiryIndexes = () => Inquiry.syncIndexes();
 
+/** The fixed clock the inquiry API tests run on: 11:30 IST on 2026-12-16. */
+export const INQUIRY_NOW = new Date('2026-12-16T06:00:00Z');
+export const INQUIRY_TODAY = '2026-12-16';
+
 let seq = 0;
-/** Inserts an inquiry directly (no API). Defaults: open `new`, due today (IST), unique mobile. */
+/**
+ * Inserts an inquiry directly (no API). Defaults: open `new`, due today (IST) on the test clock
+ * (`INQUIRY_NOW`, never the real date), unique mobile.
+ */
 export async function seedInquiry(
   fields: Partial<Record<string, unknown>> & {
     status?: 'new' | 'follow_up' | 'enrolled' | 'lost';
   } = {},
-  now = new Date(),
+  now = INQUIRY_NOW,
 ) {
   const n = ++seq;
   const status = fields.status ?? 'new';
@@ -34,13 +41,9 @@ export async function seedInquiry(
   });
 }
 
-/** Midnight UTC of the IST date `days` from today, as stored in `followUpOn`. */
-export const followUpDate = (days: number, now = new Date()) =>
+/** Midnight UTC of the IST date `days` from the test clock's today, as stored in `followUpOn`. */
+export const followUpDate = (days: number, now = INQUIRY_NOW) =>
   new Date(`${addDays(todayIst(now), days)}T00:00:00Z`);
-
-/** The fixed clock the inquiry API tests run on: 11:30 IST on 2026-12-16. */
-export const INQUIRY_NOW = new Date('2026-12-16T06:00:00Z');
-export const INQUIRY_TODAY = '2026-12-16';
 
 let phoneSeq = 0;
 /** A fresh valid +91 mobile that does not clash with seedInquiry's. */
