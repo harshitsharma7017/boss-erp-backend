@@ -5,7 +5,16 @@ import { CoverRule } from '../models/cover-rule';
 import { CheckIn } from '../models/check-in';
 import { CheckInStats } from '../models/check-in-stats';
 import { GymEventModel } from '../models/event';
+import { Batch } from '../models/batch';
+import { BusinessSettings } from '../models/business-settings';
+import { Counter } from '../models/counter';
 import { Inquiry } from '../models/inquiry';
+import { Membership } from '../models/membership';
+import { Mode } from '../models/mode';
+import { Offer } from '../models/offer';
+import { Payment } from '../models/payment';
+import { Plan } from '../models/plan';
+import { TrainerAssignment } from '../models/trainer-assignment';
 import { recomputeAllStats } from '../services/checkins/stats';
 import { Attendance } from '../models/attendance';
 import { Block } from '../models/block';
@@ -95,6 +104,15 @@ export async function runSeed(
     MealLog.syncIndexes(),
     DietAiUsage.syncIndexes(),
     Inquiry.syncIndexes(),
+    Mode.syncIndexes(),
+    Plan.syncIndexes(),
+    Batch.syncIndexes(),
+    Offer.syncIndexes(),
+    Membership.syncIndexes(),
+    Payment.syncIndexes(),
+    Counter.syncIndexes(),
+    TrainerAssignment.syncIndexes(),
+    BusinessSettings.syncIndexes(),
   ]);
   const passwordHash = await hashPassword(password); // one shared dev password for every user
   await User.insertMany(f.users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));
