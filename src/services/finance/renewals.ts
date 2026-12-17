@@ -99,10 +99,10 @@ export async function renewalList(
       .select('+phone')
       .lean(),
     RenewalReminder.find({ membershipId: { $in: ids }, status: 'sent' })
-      .sort({ at: -1 })
+      .sort({ at: -1, _id: -1 })
       .lean(),
     RenewalContact.find({ membershipId: { $in: ids } })
-      .sort({ at: -1 })
+      .sort({ at: -1, _id: -1 })
       .lean(),
   ]);
   const staff = await loadNames(contacts.map((c) => c.by));

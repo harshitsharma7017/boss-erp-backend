@@ -2,6 +2,11 @@ import { Router } from 'express';
 import {
   batchResponseSchema,
   catalogSchema,
+  contactResponseSchema,
+  logContactSchema,
+  renewalCountSchema,
+  renewalsListSchema,
+  renewalsQuerySchema,
   createBatchSchema,
   createModeSchema,
   createOfferSchema,
@@ -48,6 +53,7 @@ import {
   updateMembership,
   voidMembership,
 } from '../services/finance/memberships';
+import { logContact, renewalCount, renewalList } from '../services/finance/renewals';
 import { listPayments, receiptFor, recordPayment, voidPayment } from '../services/finance/payments';
 import {
   assertTrainer,
@@ -264,6 +270,28 @@ export function adminFinanceRouter(ctx: AppContext): Router {
     const id = String(req.params.id);
     await assertTrainer(id);
     res.json(trainerClientsSchema.parse(await clientsOf(id, today())));
+  });
+
+  // Renewals: members due (7 days), overdue (30 days) and lapsed. The only list that returns a phone.
+
+  router.get('/renewals/count', ...staff, async (_req, res) => {
+    res.json(renewalCountSchema.parse(await renewalCount(ctx.clock())));
+  });
+
+  router.get('/renewals', ...staff, async (req, res) => {
+    const { view } = renewalsQuerySchema.parse(req.query);
+    res.json(renewalsListSchema.parse(await renewalList(req.user!, view, ctx.clock())));
+  });
+
+  router.post('/renewals/:membershipId/contacts', ...staff, async (req, res) => {
+    const { channel } = logContactSchema.parse(req.body);
+    const contact = await logContact(
+      req.user!,
+      String(req.params.membershipId),
+      channel,
+      ctx.clock(),
+    );
+    res.status(201).json(contactResponseSchema.parse({ contact }));
   });
 
   // Business settings
