@@ -58,6 +58,7 @@ export const AUDIT_ACTIONS = [
   'inquiry.enroll',
   'inquiry.link',
   'inquiry.delete',
+  'inquiry.import',
   'mode.create',
   'mode.update',
   'plan.create',

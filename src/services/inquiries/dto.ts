@@ -26,6 +26,8 @@ export function inquiryListItem(row: InquiryRow, today: string): InquiryListItem
     phone: row.phone ?? null,
     email: row.email ?? null,
     source: row.source,
+    // Stored from step 42 of phase D; until then no inquiry has one.
+    campaign: null,
     goal: row.goal ?? null,
     preferredTime: row.preferredTime ?? null,
     status: row.status,

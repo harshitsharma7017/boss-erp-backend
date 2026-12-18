@@ -1110,3 +1110,186 @@ describe('finance contract (phase C: expenses and the monthly report)', () => {
     expect(fin.rangeQuerySchema.safeParse({ from: '2026-01' }).success).toBe(false);
   });
 });
+
+describe('phase D contract: Meta leads, sales and cost per lead', () => {
+  const create = {
+    clientId: '6f1b6f4e-2d3c-4f57-8c6e-3a5d2d8a9b10',
+    name: 'Ananya',
+    phone: '+919000100001',
+    source: 'meta_ads',
+    followUpOn: '2026-12-20',
+  };
+
+  it('adds meta_ads as a source, keeping the five existing ones in order', () => {
+    expect(fin.INQUIRY_SOURCES).toEqual([
+      'walk_in',
+      'phone',
+      'referral',
+      'social',
+      'other',
+      'meta_ads',
+    ]);
+  });
+
+  it('takes a campaign on a Meta ads inquiry only, 60 characters at most', () => {
+    expect(fin.createInquirySchema.safeParse({ ...create, campaign: 'New Year' }).success).toBe(
+      true,
+    );
+    expect(fin.createInquirySchema.parse({ ...create, campaign: '  New Year  ' }).campaign).toBe(
+      'New Year',
+    );
+    expect(
+      fin.createInquirySchema.safeParse({ ...create, source: 'walk_in', campaign: 'New Year' })
+        .success,
+    ).toBe(false);
+    expect(fin.createInquirySchema.safeParse({ ...create, campaign: 'x'.repeat(61) }).success).toBe(
+      false,
+    );
+    expect(fin.createInquirySchema.safeParse({ ...create, campaign: '   ' }).success).toBe(false);
+    // Update: null clears; whether the source allows it is the server's call.
+    expect(fin.updateInquirySchema.safeParse({ campaign: null }).success).toBe(true);
+    expect(fin.updateInquirySchema.safeParse({ campaign: 'x'.repeat(61) }).success).toBe(false);
+  });
+
+  it('describes an import result and reads the dry-run flag', () => {
+    const result = {
+      dryRun: true,
+      total: 3,
+      created: 1,
+      duplicates: { externalLeadId: 1, openInquiry: 0, member: 0 },
+      invalid: [{ row: 4, reason: 'bad_phone' }],
+      missingColumns: [],
+    };
+    expect(fin.importResultSchema.safeParse(result).success).toBe(true);
+    expect(
+      fin.importResultSchema.safeParse({ ...result, invalid: [{ row: 1, reason: 'bad_phone' }] })
+        .success,
+    ).toBe(false);
+    expect(
+      fin.importResultSchema.safeParse({ ...result, invalid: [{ row: 4, reason: 'row text' }] })
+        .success,
+    ).toBe(false);
+    expect(fin.importResultSchema.safeParse({ ...result, missingColumns: ['email'] }).success).toBe(
+      false,
+    );
+    expect(fin.importQuerySchema.parse({}).dryRun).toBe(false);
+    expect(fin.importQuerySchema.parse({ dryRun: '1' }).dryRun).toBe(true);
+    expect(fin.importQuerySchema.parse({ dryRun: 'true' }).dryRun).toBe(true);
+    expect(fin.importQuerySchema.parse({ dryRun: '0' }).dryRun).toBe(false);
+    expect(fin.importQuerySchema.safeParse({ dryRun: 'yes' }).success).toBe(false);
+    expect([fin.INQUIRY_IMPORT_MAX_ROWS, fin.INQUIRY_IMPORT_MAX_BYTES]).toEqual([500, 1048576]);
+    expect(fin.AUDIT_ACTIONS).toContain('inquiry.import');
+  });
+
+  it('keeps a null cost per lead only with a reason', () => {
+    const month = {
+      month: '2026-12',
+      bySource: { walk_in: 0, phone: 0, referral: 0, social: 0, other: 0, meta_ads: 0 },
+      totalLeads: 0,
+      metaLeads: 0,
+      metaEnrolled: 0,
+      metaSpendPaise: 1500000,
+      cplPaise: null,
+      cplReason: 'no_leads',
+      partial: true,
+    };
+    const report = {
+      from: '2026-12',
+      to: '2026-12',
+      currentMonth: '2026-12',
+      months: [month],
+      campaigns: [],
+      unassignedSpendPaise: 1500000,
+      unassignedLeads: 0,
+      totals: {
+        metaLeads: 0,
+        metaEnrolled: 0,
+        metaSpendPaise: 1500000,
+        cplPaise: null,
+        cplReason: 'no_leads',
+      },
+    };
+    expect(fin.leadsReportSchema.safeParse(report).success).toBe(true);
+    expect(
+      fin.leadsReportSchema.safeParse({ ...report, months: [{ ...month, cplPaise: 1.5 }] }).success,
+    ).toBe(false);
+    expect(
+      fin.leadsReportSchema.safeParse({
+        ...report,
+        months: [{ ...month, bySource: { walk_in: 0 } }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('describes sales, offers and conversion, with a null rate when nothing ended', () => {
+    const report = {
+      from: '2026-11',
+      to: '2026-12',
+      currentMonth: '2026-12',
+      months: [
+        {
+          month: '2026-11',
+          newCount: 2,
+          renewalCount: 1,
+          billedPaise: 1200000,
+          discountPaise: 50000,
+          partial: false,
+        },
+        {
+          month: '2026-12',
+          newCount: 0,
+          renewalCount: 0,
+          billedPaise: 0,
+          discountPaise: 0,
+          partial: true,
+        },
+      ],
+      offers: [
+        {
+          offerId: null,
+          name: 'No offer',
+          count: 3,
+          grossPaise: 1250000,
+          discountPaise: 0,
+          netPaise: 1250000,
+          collectedPaise: 900000,
+        },
+      ],
+      conversion: [
+        {
+          month: '2026-11',
+          ended: 2,
+          toYear: 1,
+          toOther: 0,
+          notRenewed: 1,
+          pending: 0,
+          rate: 0.5,
+          partial: false,
+        },
+        {
+          month: '2026-12',
+          ended: 0,
+          toYear: 0,
+          toOther: 0,
+          notRenewed: 0,
+          pending: 0,
+          rate: null,
+          partial: true,
+        },
+      ],
+      totals: {
+        newCount: 2,
+        renewalCount: 1,
+        billedPaise: 1200000,
+        discountPaise: 50000,
+        conversion: { ended: 2, toYear: 1, rate: 0.5 },
+      },
+    };
+    expect(fin.salesReportSchema.safeParse(report).success).toBe(true);
+    const bad = { ...report.conversion[0]!, rate: 1.5 };
+    expect(
+      fin.salesReportSchema.safeParse({ ...report, conversion: [bad, report.conversion[1]] })
+        .success,
+    ).toBe(false);
+  });
+});
