@@ -19,3 +19,4 @@ export * from './schemas/diet';
 export * from './schemas/inquiries';
 export * from './schemas/money';
 export * from './schemas/finance';
+export * from './schemas/analytics';

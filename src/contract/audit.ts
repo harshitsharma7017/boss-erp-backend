@@ -73,5 +73,7 @@ export const AUDIT_ACTIONS = [
   'payment.void',
   'business_settings.update',
   'renewal.contact',
+  'expense.create',
+  'expense.void',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

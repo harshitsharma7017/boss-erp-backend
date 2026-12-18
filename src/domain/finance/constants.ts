@@ -10,7 +10,7 @@ export const PAYMENT_BACKDATE_DAYS = 30;
 /** Furthest start date accepted for a new membership. */
 export const START_AHEAD_DAYS = 365;
 
-export const REPORT_MAX_MONTHS = 24;
+export { REPORT_MAX_MONTHS } from '../../contract';
 export const IMPORT_MAX_ROWS = 500;
 export const IMPORT_MAX_BYTES = 1024 * 1024;
 

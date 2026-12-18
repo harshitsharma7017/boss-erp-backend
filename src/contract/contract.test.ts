@@ -972,3 +972,141 @@ describe('finance contract (phase B: renewals and reminders)', () => {
     expect(AUDIT_ACTIONS).toContain('renewal.contact');
   });
 });
+
+describe('finance contract (phase C: expenses and the monthly report)', () => {
+  const clientId = '6f9b2c1e-8a4d-4c55-9d0e-3b7a1f2e4c60';
+  const expense = {
+    id: 'e1',
+    date: '2026-12-01',
+    category: 'rent',
+    amountPaise: 6000000,
+    note: '',
+    channel: null,
+    campaign: null,
+    recordedBy: { id: 'u1', firstName: 'Owner', role: 'owner' },
+    voided: false,
+    voidReason: null,
+    createdAt: '2026-12-01T05:00:00.000Z',
+  };
+
+  it('has seven categories and four marketing channels, and audits both expense actions', () => {
+    expect([...fin.EXPENSE_CATEGORIES]).toEqual([
+      'rent',
+      'salaries',
+      'utilities',
+      'equipment',
+      'marketing',
+      'maintenance',
+      'other',
+    ]);
+    expect([...fin.MARKETING_CHANNELS]).toEqual(['meta_ads', 'google_ads', 'print', 'other']);
+    expect(fin.AUDIT_ACTIONS).toContain('expense.create');
+    expect(fin.AUDIT_ACTIONS).toContain('expense.void');
+  });
+
+  it('creates an expense from integer paise only, with a known category and channel', () => {
+    const ok = { clientId, date: '2026-12-01', category: 'rent', amountPaise: 6000000 };
+    expect(fin.createExpenseSchema.safeParse(ok).success).toBe(true);
+    expect(
+      fin.createExpenseSchema.safeParse({
+        ...ok,
+        category: 'marketing',
+        channel: 'meta_ads',
+        campaign: ' New Year ',
+        note: 'x',
+      }).success,
+    ).toBe(true);
+    expect(fin.createExpenseSchema.parse({ ...ok, campaign: ' New Year ' }).campaign).toBe(
+      'New Year',
+    );
+    for (const bad of [
+      { amountPaise: 0 },
+      { amountPaise: 10.5 },
+      { amountPaise: -1 },
+      { amountPaise: fin.MONEY_MAX_PAISE + 1 },
+      { category: 'food' },
+      { channel: 'tv' },
+      { date: '2026-13-01' },
+      { campaign: 'x'.repeat(fin.CAMPAIGN_MAX + 1) },
+      { note: 'x'.repeat(fin.NOTE_MAX + 1) },
+      { clientId: 'nope' },
+    ]) {
+      expect(fin.createExpenseSchema.safeParse({ ...ok, ...bad }).success).toBe(false);
+    }
+  });
+
+  it('lists a month, and an expense row has no phone or email', () => {
+    expect(fin.expensesQuerySchema.safeParse({ month: '2026-12' }).success).toBe(true);
+    expect(fin.expensesQuerySchema.safeParse({ month: '2026-12', category: 'rent' }).success).toBe(
+      true,
+    );
+    expect(fin.expensesQuerySchema.safeParse({}).success).toBe(false);
+    expect(fin.expensesQuerySchema.safeParse({ month: '2026-13' }).success).toBe(false);
+    expect(fin.expensesQuerySchema.safeParse({ month: '2026-12', category: 'x' }).success).toBe(
+      false,
+    );
+    expect(
+      fin.expensesPageSchema.safeParse({
+        expenses: [expense],
+        totalPaise: 6000000,
+        nextCursor: null,
+      }).success,
+    ).toBe(true);
+    expect(Object.keys(expense)).not.toContain('phone');
+    expect(fin.expenseSchema.safeParse({ ...expense, amountPaise: 1.5 }).success).toBe(false);
+  });
+
+  const row = (month: string, over: object = {}) => ({
+    month,
+    incomePaise: 100,
+    expensesPaise: 300,
+    profitPaise: -200,
+    billedPaise: 100,
+    duesOutstandingPaise: 0,
+    partial: false,
+    ...over,
+  });
+  const report = {
+    from: '2026-11',
+    to: '2026-12',
+    currentMonth: '2026-12',
+    months: [row('2026-11'), row('2026-12', { partial: true })],
+    byCategory: fin.EXPENSE_CATEGORIES.map((category) => ({
+      category,
+      months: [0, 0],
+      totalPaise: 0,
+    })),
+    totals: {
+      incomePaise: 200,
+      expensesPaise: 600,
+      profitPaise: -400,
+      billedPaise: 200,
+      closingDuesPaise: 0,
+    },
+  };
+
+  it('the report accepts a loss and rejects fractions, a missing category and too many months', () => {
+    expect(fin.financeReportSchema.safeParse(report).success).toBe(true);
+    expect(
+      fin.financeReportSchema.safeParse({
+        ...report,
+        months: [row('2026-11', { incomePaise: 1.5 })],
+      }).success,
+    ).toBe(false);
+    expect(
+      fin.financeReportSchema.safeParse({ ...report, byCategory: report.byCategory.slice(1) })
+        .success,
+    ).toBe(false);
+    expect(
+      fin.financeReportSchema.safeParse({
+        ...report,
+        months: Array.from({ length: fin.REPORT_MAX_MONTHS + 1 }, (_, i) =>
+          row(`2024-${String((i % 12) + 1).padStart(2, '0')}`),
+        ),
+      }).success,
+    ).toBe(false);
+    expect(fin.rangeQuerySchema.safeParse({ from: '2026-01', to: '2026-12' }).success).toBe(true);
+    expect(fin.rangeQuerySchema.safeParse({ from: '2026-1', to: '2026-12' }).success).toBe(false);
+    expect(fin.rangeQuerySchema.safeParse({ from: '2026-01' }).success).toBe(false);
+  });
+});
