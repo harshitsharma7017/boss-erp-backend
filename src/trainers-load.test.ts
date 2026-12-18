@@ -232,7 +232,10 @@ describe('GET /trainer/clients (ANA-03)', () => {
     expect(res.status).toBe(200);
     expect(res.body.current).toHaveLength(1);
     expect(res.body.current[0].member.id).toBe(own.body.membership.member.id);
-    const text = JSON.stringify(res.body);
+    // Keys only: an ObjectId's random hex can spell "fee".
+    const text = JSON.stringify(res.body)
+      .match(/"[^"]+"(?=:)/g)!
+      .join(' ');
     expect(text).not.toMatch(/paise|price|fee|discount|balance|phone|email|offer|note/i);
     assertNoPersonalData(res.body);
     // The matrix trainer has no clients and sees none of Rahul's.

@@ -1078,7 +1078,11 @@ describe('FIN-X no finance or personal data leaks (phase A)', () => {
       const rahulAgent = await loginAs(fa.app, 'trainer', 'neha@boss.test');
       const clients = await rahulAgent.get('/api/trainer/clients');
       expect(clients.body.current).toHaveLength(1);
-      expect(JSON.stringify(clients.body)).not.toMatch(/paise|price|fee|discount|balance|offer/i);
+      // Keys only: an ObjectId's random hex can spell "fee".
+      const clientKeys = JSON.stringify(clients.body)
+        .match(/"[^"]+"(?=:)/g)!
+        .join(' ');
+      expect(clientKeys).not.toMatch(/paise|price|fee|discount|balance|offer/i);
       // The phone appears only on member detail (staff), and only for members they manage.
       const detail = await owner.get(`/api/admin/members/${aaravUser.id}`);
       expect(detail.status).toBe(200);
