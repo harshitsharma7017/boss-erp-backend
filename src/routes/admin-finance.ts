@@ -28,6 +28,10 @@ import {
   receiptSchema,
   recordPaymentSchema,
   voidSchema,
+  createExpenseSchema,
+  expenseResponseSchema,
+  expensesPageSchema,
+  expensesQuerySchema,
   updateMembershipSchema,
   modeResponseSchema,
   offerResponseSchema,
@@ -63,6 +67,12 @@ import {
   trainerClientLimit,
 } from '../services/finance/trainers';
 import { audit } from '../lib/audit';
+import {
+  createExpense,
+  expenseRows,
+  listExpenses,
+  voidExpense,
+} from '../services/finance/expenses';
 import {
   batchResponse,
   createBatch,
@@ -314,6 +324,37 @@ export function adminFinanceRouter(ctx: AppContext): Router {
       });
     }
     res.json(businessSettingsSchema.parse({ trainerClientLimit: limit }));
+  });
+
+  // Expenses (owner only)
+
+  const expenseBody = async (row: Parameters<typeof expenseRows>[0][number]) =>
+    expenseResponseSchema.parse({ expense: (await expenseRows([row]))[0] });
+
+  router.get('/expenses', ...owner, async (req, res) => {
+    const page = await listExpenses(expensesQuerySchema.parse(req.query));
+    res.json(
+      expensesPageSchema.parse({
+        expenses: await expenseRows(page.rows),
+        totalPaise: page.totalPaise,
+        nextCursor: page.nextCursor,
+      }),
+    );
+  });
+
+  router.post('/expenses', ...owner, async (req, res) => {
+    const { row, created } = await createExpense(
+      req.user!,
+      createExpenseSchema.parse(req.body),
+      ctx.clock(),
+    );
+    res.status(created ? 201 : 200).json(await expenseBody(row));
+  });
+
+  router.post('/expenses/:id/void', ...owner, async (req, res) => {
+    const { reason } = voidSchema.parse(req.body);
+    const row = await voidExpense(req.user!, String(req.params.id), reason, ctx.clock());
+    res.json(await expenseBody(row));
   });
 
   return router;

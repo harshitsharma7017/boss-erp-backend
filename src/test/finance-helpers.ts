@@ -1,6 +1,7 @@
 import { BusinessSettings } from '../models/business-settings';
 import { Batch } from '../models/batch';
 import { Counter } from '../models/counter';
+import { Expense } from '../models/expense';
 import { Membership } from '../models/membership';
 import { Mode } from '../models/mode';
 import { Offer } from '../models/offer';
@@ -26,6 +27,7 @@ export async function syncFinanceIndexes() {
     BusinessSettings.syncIndexes(),
     RenewalReminder.syncIndexes(),
     RenewalContact.syncIndexes(),
+    Expense.syncIndexes(),
   ]);
 }
 
@@ -43,6 +45,7 @@ export async function clearFinance() {
     BusinessSettings.deleteMany({}),
     RenewalReminder.deleteMany({}),
     RenewalContact.deleteMany({}),
+    Expense.deleteMany({}),
   ]);
 }
 

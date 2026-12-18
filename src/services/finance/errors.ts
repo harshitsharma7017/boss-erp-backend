@@ -12,6 +12,7 @@ export const notFound = {
   membership: nf('Membership not found', 'membership_not_found'),
   payment: nf('Payment not found', 'payment_not_found'),
   trainer: nf('Trainer not found', 'trainer_not_found'),
+  expense: nf('Expense not found', 'expense_not_found'),
 };
 
 export const nameTaken = () => new HttpError(409, 'That name is already in use', 'name_taken');
