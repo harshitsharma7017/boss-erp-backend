@@ -311,7 +311,9 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'get', path: '/api/trainer/clients', allowed: ['trainer'] },
   { method: 'get', path: '/api/members/me/membership', allowed: ['member'] },
   { method: 'get', path: '/api/members/me/payments', allowed: ['member'] },
-  { method: 'get', path: `/api/members/me/payments/${ID}/receipt`, allowed: ['member'] },
+  { method: 'get', path: `/api/members/me/payments/${ID}/receipt`, allowed: ['member'] }, // remaining-backend
+  { method: 'get', path: '/api/admin/club-settings', allowed: ['owner'] },
+  { method: 'patch', path: '/api/admin/club-settings', allowed: ['owner'], body: {} },
 ];
 
 let app: Express;

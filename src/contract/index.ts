@@ -20,3 +20,6 @@ export * from './schemas/inquiries';
 export * from './schemas/money';
 export * from './schemas/finance';
 export * from './schemas/analytics';
+
+// remaining-backend
+export * from './schemas/club';

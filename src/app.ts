@@ -25,6 +25,7 @@ import { errorHandler, notFoundHandler } from './middleware/error';
 import { attendanceRouter } from './routes/attendance';
 import { authRouter } from './routes/auth';
 import { checkInsRouter } from './routes/check-ins';
+import { adminClubRouter } from './routes/admin-club';
 import { adminCommunityRouter } from './routes/admin-community';
 import { adminAnalyticsRouter } from './routes/admin-analytics';
 import { adminEventsRouter } from './routes/admin-events';
@@ -128,6 +129,7 @@ export function createApp({
   api.use('/admin', adminInquiriesRouter(ctx));
   api.use('/admin', adminFinanceRouter(ctx));
   api.use('/admin', adminAnalyticsRouter(ctx));
+  api.use('/admin', adminClubRouter(ctx));
   const feedWrites = writeLimit(60); // uploads, posts and stories count together
   api.use('/media', mediaRouter(ctx, feedWrites));
   const community = feedRouters(ctx, feedWrites);
