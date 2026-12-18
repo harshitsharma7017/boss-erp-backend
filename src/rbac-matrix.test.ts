@@ -11,6 +11,7 @@ import { AuditLog } from './models/audit-log';
 import { Expense } from './models/expense';
 import { Inquiry } from './models/inquiry';
 import { LeadMonthStat } from './models/lead-month-stat';
+import { LeadSuppression } from './models/lead-suppression';
 import { Membership } from './models/membership';
 import { BuddyProfile } from './models/buddy-profile';
 import { User } from './models/user';
@@ -1581,11 +1582,36 @@ describe('FIN-X sales, offers and Meta leads: owner only, no leaks (phase D)', (
       expect(rows[0]!.after).toEqual({ count: 2 });
       expect(JSON.stringify(rows)).not.toMatch(/@|phone/i);
       scan('audit rows', JSON.stringify(rows), leaks);
+
+      // Erasure: the owner deletes lead A and loses lead B. The suppression list holds digests only,
+      // and a re-upload brings neither back, says nothing about who, and audits nothing new.
+      const idA = String((await Inquiry.findOne({ name: NAME_A }).lean())!._id);
+      const idB = String((await Inquiry.findOne({ name: NAME_B }).lean())!._id);
+      expect((await send(owner, 'delete', `/api/admin/inquiries/${idA}`)).status).toBe(204);
+      expect(
+        (await send(admin, 'post', `/api/admin/inquiries/${idB}/lose`, { reason: 'price' })).status,
+      ).toBe(200);
+      await Inquiry.deleteOne({ _id: idB }); // what the TTL does 180 days later
+      const suppressed = await LeadSuppression.find({}).lean();
+      expect(suppressed).toHaveLength(3);
+      scan('lead_suppressions', JSON.stringify(suppressed), [...leaks, 'quillid-9002']);
+      const reupload = await upload(admin, '');
+      expect(reupload.status).toBe(200);
+      expect(reupload.body).toMatchObject({ created: 0, duplicates: { suppressed: 2 } });
+      expect(reupload.body.invalid).toEqual([]);
+      assertNoPersonalData(reupload.body, { path: 'POST /admin/inquiries/import (suppressed)' });
+      scan('suppressed re-upload', reupload.text, leaks);
+      expect(await Inquiry.countDocuments({ name: { $in: [NAME_A, NAME_B] } })).toBe(0);
+      const allAudit = JSON.stringify(await AuditLog.find({}).lean());
+      scan('audit rows after erasure', allAudit, leaks);
+      for (const d of suppressed) expect(allAudit).not.toContain(d._id);
+      expect(await AuditLog.countDocuments({ action: 'inquiry.import' })).toBe(1);
     } finally {
       await fa.cleanup();
       await Promise.all([
         Inquiry.deleteMany({}),
         LeadMonthStat.deleteMany({}),
+        LeadSuppression.deleteMany({}),
         Membership.deleteMany({}),
         Expense.deleteMany({}),
       ]);

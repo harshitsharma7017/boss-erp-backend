@@ -98,7 +98,7 @@ describe('POST /admin/inquiries/import: dry run (ANA-08)', () => {
       dryRun: true,
       total: 7,
       created: 3,
-      duplicates: { externalLeadId: 0, openInquiry: 0, member: 0 },
+      duplicates: { externalLeadId: 0, openInquiry: 0, member: 0, suppressed: 0 },
       invalid: [
         { row: 4, reason: 'bad_phone' },
         { row: 5, reason: 'no_name' },

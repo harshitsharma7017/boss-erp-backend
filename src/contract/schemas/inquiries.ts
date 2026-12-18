@@ -217,7 +217,7 @@ export const importQuerySchema = z.object({
 });
 
 /**
- * What an import did (or, for a dry run, would do). `total` = created + the three duplicate counts +
+ * What an import did (or, for a dry run, would do). `total` = created + the four duplicate counts +
  * invalid.length. `row` is the spreadsheet row number: the header is row 1, the first lead row 2.
  * Nothing from the file is echoed back, only counts, row numbers and reasons.
  */
@@ -232,6 +232,11 @@ export const importResultSchema = z.object({
     openInquiry: z.number().int().min(0),
     /** A member already has this mobile. */
     member: z.number().int().min(0),
+    /**
+     * Not imported again on purpose (a lead that was erased, or a lost Meta lead that was purged).
+     * Counted only when no other reason applies, and never said which rows or why.
+     */
+    suppressed: z.number().int().min(0),
   }),
   invalid: z
     .array(

@@ -115,5 +115,9 @@ Rules:
   leads). Reports: `GET /admin/analytics/sales` and `/leads?from=YYYY-MM&to=YYYY-MM`, owner only (the 3 to 12 month conversion
   rule is on `conversionByMonth` in `src/domain/analytics/sales.ts`). After pulling this, re-seed dev, e2e and staging to get the
   four Meta leads.
+- Lead suppression: an owner delete puts the inquiry's mobile and Meta lead id, and marking a Meta lead lost puts its lead
+  id, on `lead_suppressions` (HMAC-SHA256 digests only, key derived from `SCAN_QR_SECRET` in `src/lib/lead-suppression.ts`;
+  rotating that secret makes old digests stop matching). The import skips them as `duplicates.suppressed`; staff may still
+  add the person by hand. No TTL yet.
 - Known baseline: 5 tests in `src/inquiries.test.ts` fail when the real date is later than the fixed test clock
   (2026-12-16); they are unrelated to finance.

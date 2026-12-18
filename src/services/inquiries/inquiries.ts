@@ -24,6 +24,7 @@ import { HttpError } from '../../lib/http-error';
 import { Inquiry, type InquiryRow } from '../../models/inquiry';
 import { User } from '../../models/user';
 import { bumpLeadStat, moveLeadStat, statKeyOf } from '../leads/lead-stats';
+import { suppress, suppressionDigests } from '../leads/suppression';
 import type { MemberRef } from './dto';
 
 type CreateInput = ReturnType<typeof createInquirySchema.parse>;
@@ -142,7 +143,12 @@ export async function pageInquiries(
 export const dueCount = (now: Date) =>
   Inquiry.countDocuments({ open: true, followUpOn: { $lte: dayDate(todayIst(now)) } });
 
-/** Creates once per (staff, clientId). A second open inquiry for one mobile gives 409 inquiry_exists. */
+/**
+ * Creates once per (staff, clientId). A second open inquiry for one mobile gives 409 inquiry_exists.
+ * The lead suppression list is deliberately NOT checked here: it only stops the Meta CSV import from
+ * bringing back someone who was erased or purged. A person who comes back on their own (walks in,
+ * calls) is a new contact, and staff may record them.
+ */
 export async function createInquiry(staffId: string, input: CreateInput, now: Date) {
   const mine = { createdBy: staffId, clientId: input.clientId };
   const replay = await Inquiry.findOne(mine).lean();
@@ -320,7 +326,18 @@ export async function addFollowUp(id: string, staffId: string, input: AddFollowU
   return findInquiry(id);
 }
 
-export async function loseInquiry(id: string, staffId: string, input: LoseInquiry, now: Date) {
+/**
+ * Marks an open inquiry lost (deleted by TTL 180 days later). A Meta lead's lead id is put on the
+ * suppression list in the same transaction, so an old export never re-creates it after the purge. Its
+ * mobile is not, so the person may still walk in or enquire again in a new Meta lead.
+ */
+export async function loseInquiry(
+  id: string,
+  staffId: string,
+  input: LoseInquiry,
+  now: Date,
+  suppressionKey: Buffer,
+) {
   const before = await findInquiry(id);
   if (!before.open) throw inquiryClosed();
   await withTx(async (s) => {
@@ -341,6 +358,11 @@ export async function loseInquiry(id: string, staffId: string, input: LoseInquir
       { session: s },
     );
     if (res.matchedCount === 0) throw inquiryClosed();
+    await suppress(
+      suppressionDigests(suppressionKey, { externalLeadId: before.externalLeadId }),
+      now,
+      s,
+    );
     await audit(
       {
         actorId: staffId,
@@ -355,12 +377,21 @@ export async function loseInquiry(id: string, staffId: string, input: LoseInquir
   return findInquiry(id);
 }
 
-/** Hard delete, any status (owner only; erasure requests). */
-export async function deleteInquiry(id: string, staffId: string) {
+/**
+ * Hard delete, any status, any source (owner only; erasure requests). The mobile and Meta lead id go on
+ * the suppression list in the same transaction, so re-uploading a Meta export never brings them back.
+ */
+export async function deleteInquiry(
+  id: string,
+  staffId: string,
+  now: Date,
+  suppressionKey: Buffer,
+) {
   const before = await findInquiry(id);
   await withTx(async (s) => {
     const res = await Inquiry.deleteOne({ _id: before._id }, { session: s });
     if (res.deletedCount === 0) throw inquiryNotFound();
+    await suppress(suppressionDigests(suppressionKey, before), now, s);
     await audit(
       {
         actorId: staffId,

@@ -1156,11 +1156,16 @@ describe('phase D contract: Meta leads, sales and cost per lead', () => {
       dryRun: true,
       total: 3,
       created: 1,
-      duplicates: { externalLeadId: 1, openInquiry: 0, member: 0 },
+      duplicates: { externalLeadId: 1, openInquiry: 0, member: 0, suppressed: 0 },
       invalid: [{ row: 4, reason: 'bad_phone' }],
       missingColumns: [],
     };
     expect(fin.importResultSchema.safeParse(result).success).toBe(true);
+    // `suppressed` is required: the server always reports it (0 when nothing was suppressed).
+    const { suppressed: _s, ...threeCounts } = result.duplicates;
+    expect(fin.importResultSchema.safeParse({ ...result, duplicates: threeCounts }).success).toBe(
+      false,
+    );
     expect(
       fin.importResultSchema.safeParse({ ...result, invalid: [{ row: 1, reason: 'bad_phone' }] })
         .success,

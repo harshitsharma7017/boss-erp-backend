@@ -16,6 +16,7 @@ import { withTx } from '../../lib/tx';
 import { Inquiry } from '../../models/inquiry';
 import { User } from '../../models/user';
 import { bumpLeadStat, statKeyOf } from './lead-stats';
+import { suppressedOf, suppressionDigests } from './suppression';
 
 const dayDate = (d: string) => new Date(`${d}T00:00:00Z`);
 const isDuplicate = (e: unknown) => (e as { code?: number }).code === 11000;
@@ -42,6 +43,10 @@ function csvHttpError(e: CsvError): HttpError {
  *
  * A lead is skipped as a duplicate when its Meta lead id is already an inquiry (any status), when an
  * open inquiry has its mobile (the one-open-inquiry-per-mobile rule), or when a member has its mobile.
+ * A lead is also skipped (`duplicates.suppressed`, counted only when no reason above applies) when its
+ * mobile or lead id is on the suppression list: the owner deleted that inquiry (an erasure), or it was
+ * a Meta lead marked lost (its lead id only), so an old export never brings back an erased or purged
+ * person and the lead counters never count them twice. The result never says which rows these were.
  * So uploading the same file again creates nothing. Each new lead is its own transaction (inquiry plus
  * lead counter), so one bad row never rolls back the others and is reported by its row number.
  * New leads are `meta_ads` inquiries, due today, created at Meta's `created_time` when it is given
@@ -52,6 +57,7 @@ export async function importMetaLeads(
   file: Uint8Array,
   dryRun: boolean,
   now: Date,
+  suppressionKey: Buffer,
 ): Promise<ImportResult> {
   let mapped;
   try {
@@ -64,7 +70,7 @@ export async function importMetaLeads(
     dryRun,
     total: mapped.total,
     created: 0,
-    duplicates: { externalLeadId: 0, openInquiry: 0, member: 0 },
+    duplicates: { externalLeadId: 0, openInquiry: 0, member: 0, suppressed: 0 },
     invalid: [...mapped.invalid],
     missingColumns: mapped.missingColumns,
   };
@@ -77,10 +83,12 @@ export async function importMetaLeads(
 
   const ids = mapped.leads.flatMap((l) => (l.externalLeadId ? [l.externalLeadId] : []));
   const phones = mapped.leads.map((l) => l.phone);
-  const [knownIds, openPhones, memberPhones] = await Promise.all([
+  const digestsOf = (l: LeadRow) => suppressionDigests(suppressionKey, l);
+  const [knownIds, openPhones, memberPhones, suppressed] = await Promise.all([
     Inquiry.find({ externalLeadId: { $in: ids } }, { externalLeadId: 1 }).lean(),
     Inquiry.find({ open: true, phone: { $in: phones } }, { phone: 1 }).lean(),
     User.find({ role: 'member', phone: { $in: phones } }, { phone: 1 }).lean(),
+    suppressedOf(mapped.leads.flatMap(digestsOf)),
   ]);
   const haveId = new Set(knownIds.map((r) => r.externalLeadId));
   const haveOpen = new Set(openPhones.map((r) => r.phone));
@@ -91,6 +99,7 @@ export async function importMetaLeads(
     if (lead.externalLeadId && haveId.has(lead.externalLeadId)) result.duplicates.externalLeadId++;
     else if (haveOpen.has(lead.phone)) result.duplicates.openInquiry++;
     else if (haveMember.has(lead.phone)) result.duplicates.member++;
+    else if (digestsOf(lead).some((d) => suppressed.has(d))) result.duplicates.suppressed++;
     else fresh.push(lead);
   }
   if (dryRun) {

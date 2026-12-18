@@ -19,6 +19,7 @@ import {
 import type { AppContext } from '../context';
 import { todayIst } from '../domain/roster-rules';
 import { HttpError } from '../lib/http-error';
+import { leadSuppressionKey } from '../lib/lead-suppression';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { writeLimit } from '../services/feed/write-limit';
 import { inquiryDto, inquiryListItem } from '../services/inquiries/dto';
@@ -66,6 +67,7 @@ const csvUpload: RequestHandler = (req, res, next) => {
 export function adminInquiriesRouter(ctx: AppContext): Router {
   const router = Router();
   router.use('/inquiries', requireAuth(ctx.env), requireRole('owner', 'admin'), writeLimit(120));
+  const suppressionKey = leadSuppressionKey(ctx.env.SCAN_QR_SECRET);
 
   // Ten real imports per staff member per hour (a dry run writes nothing and is not counted).
   const importLimit = rateLimit({
@@ -106,7 +108,7 @@ export function adminInquiriesRouter(ctx: AppContext): Router {
     if (!req.file) throw new HttpError(400, 'Choose a CSV file to import', 'missing_file');
     res.json(
       importResultSchema.parse(
-        await importMetaLeads(req.user!, req.file.buffer, dryRun, ctx.clock()),
+        await importMetaLeads(req.user!, req.file.buffer, dryRun, ctx.clock(), suppressionKey),
       ),
     );
   });
@@ -137,7 +139,9 @@ export function adminInquiriesRouter(ctx: AppContext): Router {
   router.post('/inquiries/:id/lose', async (req, res) => {
     const input = loseInquirySchema.parse(req.body);
     res.json(
-      await respond(await loseInquiry(String(req.params.id), req.user!.id, input, ctx.clock())),
+      await respond(
+        await loseInquiry(String(req.params.id), req.user!.id, input, ctx.clock(), suppressionKey),
+      ),
     );
   });
 
@@ -165,7 +169,7 @@ export function adminInquiriesRouter(ctx: AppContext): Router {
   });
 
   router.delete('/inquiries/:id', requireRole('owner'), async (req, res) => {
-    await deleteInquiry(String(req.params.id), req.user!.id);
+    await deleteInquiry(String(req.params.id), req.user!.id, ctx.clock(), suppressionKey);
     res.status(204).end();
   });
 
