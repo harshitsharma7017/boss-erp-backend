@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertNoPersonalData, assertNoPhone } from './assert-no-phone';
+import { assertNoPersonalData, assertNoPhone, hasPhoneLike } from './assert-no-phone';
 
 describe('assertNoPhone', () => {
   it('passes clean bodies, ids and timestamps', () => {
@@ -55,5 +55,23 @@ describe('assertNoPersonalData', () => {
       ).toThrow();
     }
     expect(() => assertNoPersonalData({ exif: 'x' })).not.toThrow();
+  });
+});
+
+describe('hasPhoneLike', () => {
+  it('ignores a digit run inside an ObjectId', () => {
+    // 24 hex characters holding "9123456789" (the old /9\d{9}/ check failed on this).
+    const id = 'a19123456789b0c1d2e3f4a5';
+    expect(id).toMatch(/9\d{9}/);
+    expect(hasPhoneLike(JSON.stringify([{ _id: id, memberId: id, after: { count: 2 } }]))).toBe(
+      false,
+    );
+    expect(() => assertNoPhone({ _id: id })).not.toThrow();
+  });
+  it('still finds a real phone value, even beside an ObjectId', () => {
+    const id = 'a19123456789b0c1d2e3f4a5';
+    expect(hasPhoneLike(JSON.stringify({ _id: id, note: '9876543210' }))).toBe(true);
+    expect(hasPhoneLike(JSON.stringify({ _id: id, note: '+91 9876543210' }))).toBe(true);
+    expect(hasPhoneLike('"9876543210"')).toBe(true);
   });
 });

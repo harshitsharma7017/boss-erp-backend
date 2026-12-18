@@ -3,6 +3,21 @@ import { expect } from 'vitest';
 // Indian mobile numbers, with or without +91, not embedded in a longer token.
 const PHONE_LIKE = /(?<![\w+])(\+?91[\s-]?)?[6-9]\d{9}(?!\w)/;
 const PHONE_KEY = /phone|mobile/i;
+// A Mongo ObjectId rendered as hex. Its digits are random, so a run of ten can look like a mobile number.
+const OBJECT_ID = /\b[0-9a-f]{24}\b/gi;
+
+/** Removes ObjectId (24 hex) tokens, so only phone-shaped values are left to test. */
+export function withoutObjectIds(text: string): string {
+  return text.replace(OBJECT_ID, '""');
+}
+
+/**
+ * True when the text holds a phone-shaped value: an Indian mobile (10 digits starting 6-9, optional +91)
+ * that is not part of a longer token. ObjectIds and timestamps never count. Use it on JSON of audit rows.
+ */
+export function hasPhoneLike(text: string): boolean {
+  return PHONE_LIKE.test(withoutObjectIds(text));
+}
 
 /** Deep-scans a response body for any phone key or phone-like value. Throws via expect. */
 export function assertNoPhone(body: unknown, path = 'body'): void {
