@@ -317,6 +317,9 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'get', path: '/api/members/me/water', allowed: ['member'] },
   { method: 'put', path: '/api/members/me/water/days/2026-12-18', allowed: ['member'], body: {} },
   { method: 'put', path: '/api/members/me/water/goal', allowed: ['member'], body: {} },
+  { method: 'get', path: '/api/members/me/plan', allowed: ['member'] },
+  { method: 'put', path: '/api/members/me/plan', allowed: ['member'], body: {} },
+  { method: 'delete', path: '/api/members/me/plan', allowed: ['member'] },
 ];
 
 let app: Express;

@@ -38,6 +38,7 @@ import { eventsRouter } from './routes/events';
 import { healthRouter } from './routes/health';
 import { membersRouter } from './routes/members';
 import { notificationsRouter } from './routes/notifications';
+import { planRouter } from './routes/plan';
 import { pushRouter } from './routes/push';
 import { rbacProbeRouter } from './routes/rbac-probe';
 import { requestsRouter } from './routes/requests';
@@ -117,6 +118,7 @@ export function createApp({
   api.use('/events', eventsRouter(ctx));
   // Own water log; before /members, whose router answers every other /members/me path.
   api.use('/members/me/water', waterRouter(ctx));
+  api.use('/members/me/plan', planRouter(ctx));
   api.use('/members', membersRouter(ctx));
   api.use('/trainer', trainerClientsRouter(ctx));
   api.use('/diet', dietRouter(ctx));
