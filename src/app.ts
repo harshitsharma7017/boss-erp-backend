@@ -58,6 +58,8 @@ export interface AppDeps {
   store?: MediaStore;
   /** Photo meal estimates. Injected in code only; defaults from the environment (tests inject a fake). */
   nutritionAi?: NutritionAi;
+  /** Real lead imports allowed per staff member per hour (default 10). Injected in code only, for tests. */
+  importsPerHour?: number;
 }
 
 export function createApp({
@@ -67,6 +69,7 @@ export function createApp({
   clock = () => new Date(),
   store = createMediaStore(env),
   nutritionAi = createNutritionAi(env, logger),
+  importsPerHour,
 }: AppDeps): Express {
   const ctx: AppContext = {
     env,
@@ -76,6 +79,7 @@ export function createApp({
     clock,
     store,
     nutritionAi,
+    importsPerHour,
   };
   const app = express();
   app.disable('x-powered-by');

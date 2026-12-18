@@ -16,4 +16,6 @@ export interface AppContext {
   store: MediaStore;
   /** Photo meal estimates (Gemini, the stub, or off). */
   nutritionAi: NutritionAi;
+  /** Real Meta lead imports per staff member per hour; the default is 10. */
+  importsPerHour?: number;
 }

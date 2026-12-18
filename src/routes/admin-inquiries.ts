@@ -1,5 +1,10 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import multer, { MulterError } from 'multer';
 import {
+  INQUIRY_IMPORT_MAX_BYTES,
+  importQuerySchema,
+  importResultSchema,
   addFollowUpSchema,
   createInquirySchema,
   inquiriesPageSchema,
@@ -13,10 +18,12 @@ import {
 } from '../contract';
 import type { AppContext } from '../context';
 import { todayIst } from '../domain/roster-rules';
+import { HttpError } from '../lib/http-error';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { writeLimit } from '../services/feed/write-limit';
 import { inquiryDto, inquiryListItem } from '../services/inquiries/dto';
 import { enrollInquiry, linkInquiry } from '../services/inquiries/enroll';
+import { importMetaLeads } from '../services/leads/import';
 import { userListItem } from '../services/users/dto';
 import {
   addFollowUp,
@@ -30,6 +37,28 @@ import {
   updateInquiry,
 } from '../services/inquiries/inquiries';
 
+/** One CSV in memory, never on disk. A size or shape problem is a 400 that says nothing about the file. */
+const csvUpload: RequestHandler = (req, res, next) => {
+  multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: INQUIRY_IMPORT_MAX_BYTES, files: 1, fields: 2, parts: 4 },
+  }).single('file')(req, res, (err: unknown) => {
+    if (!err) return next();
+    if (err instanceof MulterError && err.code === 'LIMIT_FILE_SIZE') {
+      return next(
+        new HttpError(400, 'The file is too large (1 MB at most)', 'csv_too_large', {
+          limit: 'bytes',
+          max: INQUIRY_IMPORT_MAX_BYTES,
+        }),
+      );
+    }
+    if (err instanceof MulterError) {
+      return next(new HttpError(400, 'Invalid upload', 'validation_error'));
+    }
+    next(err);
+  });
+};
+
 /**
  * Owner and admin: front-desk inquiries (leads). Mounted at /admin.
  * The only place inquiry phone, email and DOB are ever returned.
@@ -37,6 +66,17 @@ import {
 export function adminInquiriesRouter(ctx: AppContext): Router {
   const router = Router();
   router.use('/inquiries', requireAuth(ctx.env), requireRole('owner', 'admin'), writeLimit(120));
+
+  // Ten real imports per staff member per hour (a dry run writes nothing and is not counted).
+  const importLimit = rateLimit({
+    windowMs: 3_600_000,
+    limit: ctx.importsPerHour ?? 10,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    skip: (req) => req.query.dryRun === '1' || req.query.dryRun === 'true',
+    keyGenerator: (req) => req.user!.id,
+    message: { error: { code: 'rate_limited', message: 'Too many imports, try again later' } },
+  });
 
   type Row = Awaited<ReturnType<typeof findInquiry>>;
   const dto = async (row: Row) => inquiryDto(row, todayIst(ctx.clock()), await findMatch(row));
@@ -58,6 +98,17 @@ export function adminInquiriesRouter(ctx: AppContext): Router {
   // Before /inquiries/:id so "due-count" is not read as an id.
   router.get('/inquiries/due-count', async (_req, res) => {
     res.json(inquiryDueCountSchema.parse({ count: await dueCount(ctx.clock()) }));
+  });
+
+  // Meta Lead Ads CSV export (multipart `file`). Before /inquiries/:id/... so "import" is not an id.
+  router.post('/inquiries/import', importLimit, csvUpload, async (req, res) => {
+    const { dryRun } = importQuerySchema.parse(req.query);
+    if (!req.file) throw new HttpError(400, 'Choose a CSV file to import', 'missing_file');
+    res.json(
+      importResultSchema.parse(
+        await importMetaLeads(req.user!, req.file.buffer, dryRun, ctx.clock()),
+      ),
+    );
   });
 
   router.post('/inquiries', async (req, res) => {
