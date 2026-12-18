@@ -49,3 +49,22 @@ describe('water contract', () => {
     expect(contract.myWaterQuerySchema.safeParse({ days: '0' }).success).toBe(false);
   });
 });
+
+describe('plan contract', () => {
+  const ok = { goal: 'lose_fat', days: 3, level: 'beginner', mode: 'gym', food: 'veg' };
+  it('accepts the five answers and refuses unknown keys, 6 days or an unknown goal', () => {
+    expect(contract.planInputSchema.safeParse(ok).success).toBe(true);
+    expect(contract.planInputSchema.safeParse({ ...ok, extra: 1 }).success).toBe(false);
+    expect(contract.planInputSchema.safeParse({ ...ok, days: 6 }).success).toBe(false);
+    expect(contract.planInputSchema.safeParse({ ...ok, goal: 'bulk' }).success).toBe(false);
+    expect(contract.planInputSchema.safeParse({ ...ok, days: '3' }).success).toBe(false);
+  });
+
+  it('the answers are a closed set of 4 goals, 3 day counts, 2 levels, 2 modes and 3 foods', () => {
+    expect(contract.PLAN_GOALS).toHaveLength(4);
+    expect(contract.PLAN_DAYS).toEqual([3, 4, 5]);
+    expect(contract.PLAN_LEVELS).toHaveLength(2);
+    expect(contract.PLAN_MODES).toEqual(['gym', 'pilates']);
+    expect(contract.PLAN_FOODS).toEqual(['veg', 'egg', 'nonveg']);
+  });
+});
