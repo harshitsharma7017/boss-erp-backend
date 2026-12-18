@@ -1,0 +1,6 @@
+id,campaign_name,full_name,email,phone_number
+l:400000000000001,=HYPERLINK("http://evil.test"),=cmd|' /C calc'!A0,,p:+919000500041
+l:400000000000002,+SUM(1+1),+Priya Mehta,,p:+919000500042
+l:400000000000003,-2+3,-Karan Joshi,,p:+919000500043
+l:400000000000004,@SUM(A1),@Tara,,p:+919000500044
+=1+1,Safe Campaign,Safe Name,,p:+919000500045

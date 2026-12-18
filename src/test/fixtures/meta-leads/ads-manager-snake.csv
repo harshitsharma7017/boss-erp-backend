@@ -1,0 +1,8 @@
+﻿id,created_time,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,form_id,form_name,is_organic,platform,full_name,email,phone_number,city
+l:100000000000001,2026-12-10T09:15:30+0530,9001,Reel A,9002,Set A,9003,New Year Transformation,9004,Lead form,false,fb,Ananya Rao,Ananya@Example.test,p:+919000500001,Pune
+l:100000000000002,2026-12-10T03:45:30+0000,9001,Reel A,9002,Set A,9003,New Year Transformation,9004,Lead form,false,fb,"Rao, Karan",karan@example.test,p:+91 90005 00002,Pune
+l:100000000000003,2026-12-11T10:00:00+0530,9001,Reel A,9002,Set A,9003,New Year Transformation,9004,Lead form,false,fb,Sneha Iyer,,p:+14155550100,Pune
+l:100000000000004,2026-12-11T11:00:00+0530,9001,Reel A,9002,Set A,9003,New Year Transformation,9004,Lead form,false,fb,,,p:+919000500004,Pune
+l:100000000000005,2026-12-11T12:00:00+0530,9001,Reel A,9002,Set A,9003,New Year Transformation,9004,Lead form,false,fb,Vivek Nair,not-an-email,p:+919000500005,Pune
+l:100000000000001,2026-12-11T13:00:00+0530,9001,Reel A,9002,Set A,9003,New Year Transformation,9004,Lead form,false,fb,Ananya Again,,p:+919000500006,Pune
+l:100000000000007,2026-12-12T08:30:00+0530,9001,Reel A,9002,Set A,9003,Pilates Launch,9004,Lead form,false,fb,Meera Shah,,p:9000500008,Pune
