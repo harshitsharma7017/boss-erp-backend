@@ -4,7 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { addDays, todayIst } from './domain/roster-rules';
-import { assertNoPersonalData, assertNoPhone } from './test/assert-no-phone';
+import { assertNoPersonalData, assertNoPhone, hasPhoneLike } from './test/assert-no-phone';
 import { csrfToken, createUser, loginAs, type TestRole } from './test/auth-helpers';
 import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
 import { AuditLog } from './models/audit-log';
@@ -949,7 +949,7 @@ describe('INQ-16 inquiry data never leaks', () => {
       scan('audit rows', text);
       expect(text).not.toContain('1991-02-03');
       expect(text).not.toMatch(/@/);
-      expect(text).not.toMatch(/9\d{9}/);
+      expect(hasPhoneLike(text)).toBe(false);
       expect(text).not.toContain(enrolled.body.temporaryPassword);
     } finally {
       await fa.cleanup();
@@ -1137,7 +1137,7 @@ describe('FIN-X no finance or personal data leaks (phase A)', () => {
       );
       expect(text).not.toContain(markers.text[0]);
       expect(text).not.toMatch(/@/);
-      expect(text).not.toMatch(/9\d{9}/);
+      expect(hasPhoneLike(text)).toBe(false);
       expect(text).not.toContain('"mm"');
     } finally {
       await fa.cleanup();
