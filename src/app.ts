@@ -47,6 +47,7 @@ import { shiftTypesRouter } from './routes/shift-types';
 import { reportsRouter } from './routes/reports';
 import { trainerClientsRouter } from './routes/trainer-clients';
 import { usersRouter } from './routes/users';
+import { waterRouter } from './routes/water';
 
 export interface AppDeps {
   env: Env;
@@ -114,6 +115,8 @@ export function createApp({
   api.use('/attendance', attendanceRouter(ctx));
   api.use('/check-ins', checkInsRouter(ctx));
   api.use('/events', eventsRouter(ctx));
+  // Own water log; before /members, whose router answers every other /members/me path.
+  api.use('/members/me/water', waterRouter(ctx));
   api.use('/members', membersRouter(ctx));
   api.use('/trainer', trainerClientsRouter(ctx));
   api.use('/diet', dietRouter(ctx));
