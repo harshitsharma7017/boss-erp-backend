@@ -14,6 +14,7 @@ import { Mode } from '../models/mode';
 import { Offer } from '../models/offer';
 import { Payment } from '../models/payment';
 import { Plan } from '../models/plan';
+import { Expense } from '../models/expense';
 import { RenewalContact } from '../models/renewal-contact';
 import { RenewalReminder } from '../models/renewal-reminder';
 import { TrainerAssignment } from '../models/trainer-assignment';
@@ -117,6 +118,7 @@ export async function runSeed(
     BusinessSettings.syncIndexes(),
     RenewalReminder.syncIndexes(),
     RenewalContact.syncIndexes(),
+    Expense.syncIndexes(),
   ]);
   const passwordHash = await hashPassword(password); // one shared dev password for every user
   await User.insertMany(f.users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));
@@ -219,6 +221,7 @@ export async function runSeed(
   await BusinessSettings.insertMany(f.finance.businessSettings);
   await Notification.insertMany(f.finance.notifications);
   await RenewalReminder.insertMany(f.finance.renewalReminders);
+  await Expense.insertMany(f.finance.expenses);
   await CheckIn.insertMany(f.checkIns);
   await recomputeAllStats();
   // Reports carry the snapshot POST /reports takes; reported photos are held as evidence.

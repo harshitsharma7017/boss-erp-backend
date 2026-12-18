@@ -8,6 +8,7 @@ import { assertNoPersonalData, assertNoPhone } from './test/assert-no-phone';
 import { csrfToken, createUser, loginAs, type TestRole } from './test/auth-helpers';
 import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
 import { AuditLog } from './models/audit-log';
+import { Expense } from './models/expense';
 import { BuddyProfile } from './models/buddy-profile';
 import { User } from './models/user';
 import { runRenewalSweep } from './jobs/handlers/renewal-sweep';
@@ -22,6 +23,7 @@ import {
   FIN_TODAY,
   clearFinance,
   insertMembership,
+  insertPayment,
   seedCatalog,
   syncFinanceIndexes,
 } from './test/finance-helpers';
@@ -288,6 +290,15 @@ const ENDPOINTS: Endpoint[] = [
   },
   { method: 'get', path: '/api/admin/business-settings', allowed: ['owner'] },
   { method: 'patch', path: '/api/admin/business-settings', allowed: ['owner'], body: {} },
+  // Expenses and the finance report: the owner only (admin sees no profit or spending).
+  { method: 'get', path: '/api/admin/expenses?month=2026-12', allowed: ['owner'] },
+  { method: 'post', path: '/api/admin/expenses', allowed: ['owner'], body: {} },
+  { method: 'post', path: `/api/admin/expenses/${ID}/void`, allowed: ['owner'], body: {} },
+  {
+    method: 'get',
+    path: '/api/admin/analytics/finance?from=2026-01&to=2026-12',
+    allowed: ['owner'],
+  },
   { method: 'get', path: '/api/trainer/clients', allowed: ['trainer'] },
   { method: 'get', path: '/api/members/me/membership', allowed: ['member'] },
   { method: 'get', path: '/api/members/me/payments', allowed: ['member'] },
@@ -1022,7 +1033,7 @@ describe('FIN-X no finance or personal data leaks (phase A)', () => {
       const agentsByRole: Record<TestRole, Agent> = { owner, admin, trainer, member: kabir };
       // Every GET outside the finance endpoints, as every role that may call it.
       const financePath =
-        /\/admin\/(catalog|members|memberships|payments|trainers|business-settings|renewals)|\/trainer\/|\/members\/me\/(membership|payments)/;
+        /\/admin\/(catalog|members|memberships|payments|trainers|business-settings|renewals|expenses|analytics)|\/trainer\/|\/members\/me\/(membership|payments)/;
       for (const e of ENDPOINTS.filter((x) => x.method === 'get' && !financePath.test(x.path))) {
         for (const role of e.allowed) {
           scan(`${role} GET ${e.path}`, (await agentsByRole[role].get(e.path)).text);
@@ -1209,7 +1220,7 @@ describe('FIN-X renewals: no finance or personal data leaks (phase B)', () => {
         for (const m of leaks) expect(text, `${label} leaks ${m}`).not.toContain(m);
       };
       const financePath =
-        /\/admin\/(catalog|members|memberships|payments|trainers|business-settings|renewals)|\/trainer\/|\/members\/me\/(membership|payments)/;
+        /\/admin\/(catalog|members|memberships|payments|trainers|business-settings|renewals|expenses|analytics)|\/trainer\/|\/members\/me\/(membership|payments)/;
       const agentsByRole: Record<TestRole, Agent> = { owner, admin, trainer, member: kabir };
       for (const e of ENDPOINTS.filter((x) => x.method === 'get' && !financePath.test(x.path))) {
         for (const role of e.allowed) {
@@ -1246,6 +1257,151 @@ describe('FIN-X renewals: no finance or personal data leaks (phase B)', () => {
       expect(text).not.toMatch(/@/);
     } finally {
       await fa.cleanup();
+    }
+  });
+});
+
+describe('FIN-X expenses and the finance report: owner only, no leaks (phase C)', () => {
+  it('keeps notes, campaigns, amounts and void reasons out of every other response and the audit log', async () => {
+    await clearBuddy();
+    await seedChannels();
+    await syncFinanceIndexes();
+    await clearFinance();
+    await AuditLog.deleteMany({});
+    const fa = await feedApp({ clock: () => FIN_NOW });
+    try {
+      const { agent: aarav, user: aaravUser } = await eligibleMember(fa.app, 'Aarav');
+      const { agent: kabir } = await eligibleMember(fa.app, 'Kabir');
+      await createUser('owner');
+      await createUser('admin');
+      await createUser('trainer');
+      const owner = await loginAs(fa.app, 'owner');
+      const admin = await loginAs(fa.app, 'admin');
+      const trainer = await loginAs(fa.app, 'trainer');
+
+      const NOTE = 'expnote-secret-77';
+      const CAMPAIGN = 'Quillcampaign Meta';
+      const VOID_REASON = 'voidreason-xyz';
+      const kept = await send(owner, 'post', '/api/admin/expenses', {
+        clientId: randomUUID(),
+        date: FIN_TODAY,
+        category: 'marketing',
+        channel: 'meta_ads',
+        campaign: CAMPAIGN,
+        note: NOTE,
+        amountPaise: 8765432,
+      });
+      expect(kept.status).toBe(201);
+      const voided = await send(owner, 'post', '/api/admin/expenses', {
+        clientId: randomUUID(),
+        date: FIN_TODAY,
+        category: 'utilities',
+        note: NOTE,
+        amountPaise: 3456789,
+      });
+      await send(owner, 'post', `/api/admin/expenses/${voided.body.expense.id}/void`, {
+        reason: VOID_REASON,
+      });
+      // Income of a distinctive size, so the report carries a number the sweeps can look for.
+      const membership = await insertMembership(aaravUser.id, addDays(FIN_TODAY, 60), {
+        pricePaise: 5000000,
+        soldOn: FIN_TODAY,
+      });
+      await insertPayment(membership.id, aaravUser.id, { amountPaise: 4321000 });
+
+      // Sanity: the owner sees all of it, so the sweeps below are not vacuous.
+      const month = FIN_TODAY.slice(0, 7);
+      const list = await owner.get(`/api/admin/expenses?month=${month}`);
+      const report = await owner.get(`/api/admin/analytics/finance?from=${month}&to=${month}`);
+      expect(report.status).toBe(200);
+      expect(report.body.months[0]).toMatchObject({ incomePaise: 4321000, expensesPaise: 8765432 });
+      const ownerView = JSON.stringify([list.body, report.body]);
+      for (const m of [NOTE, CAMPAIGN, VOID_REASON, '8765432', '3456789', '4321000']) {
+        expect(ownerView).toContain(m);
+      }
+      // No phone, email or other personal data in either response.
+      assertNoPersonalData(list.body, { path: 'GET /admin/expenses' });
+      assertNoPersonalData(report.body, { path: 'GET /admin/analytics/finance' });
+      assertNoPersonalData(kept.body, { path: 'POST /admin/expenses' });
+
+      // Admin, trainer and members are refused, and the refusal says nothing.
+      const leaks = [NOTE, CAMPAIGN, VOID_REASON, '8765432', '3456789', '4321000'];
+      const scan = (label: string, text: string) => {
+        for (const m of leaks) expect(text, `${label} leaks ${m}`).not.toContain(m);
+      };
+      for (const agent of [admin, trainer, kabir, aarav]) {
+        for (const path of [
+          `/api/admin/expenses?month=${month}`,
+          `/api/admin/analytics/finance?from=${month}&to=${month}`,
+        ]) {
+          const res = await agent.get(path);
+          expect(res.status, path).toBe(403);
+          scan(`refused GET ${path}`, res.text);
+        }
+        const post = await send(agent, 'post', '/api/admin/expenses', {
+          clientId: randomUUID(),
+          date: FIN_TODAY,
+          category: 'rent',
+          amountPaise: 100,
+        });
+        expect(post.status).toBe(403);
+      }
+      expect(await Expense.countDocuments()).toBe(2);
+
+      // Every other GET, as every role that may call it, and the member-facing screens.
+      const financePath =
+        /\/admin\/(catalog|members|memberships|payments|trainers|business-settings|renewals|expenses|analytics)|\/trainer\/|\/members\/me\/(membership|payments)/;
+      const agentsByRole: Record<TestRole, Agent> = { owner, admin, trainer, member: kabir };
+      for (const e of ENDPOINTS.filter((x) => x.method === 'get' && !financePath.test(x.path))) {
+        for (const role of e.allowed) {
+          scan(`${role} GET ${e.path}`, (await agentsByRole[role].get(e.path)).text);
+        }
+      }
+      for (const path of [
+        '/api/feed',
+        '/api/notifications',
+        '/api/buddy/top-match',
+        '/api/events',
+        '/api/members/me/dashboard',
+      ]) {
+        scan(`member GET ${path}`, (await kabir.get(path)).text);
+        scan(`payer GET ${path}`, (await aarav.get(path)).text);
+      }
+      // The other staff finance screens carry no expense data either (they do show payments, so only
+      // the expense markers are looked for here).
+      const expenseOnly = (label: string, text: string) => {
+        for (const m of [NOTE, CAMPAIGN, VOID_REASON, '8765432', '3456789']) {
+          expect(text, `${label} leaks ${m}`).not.toContain(m);
+        }
+      };
+      for (const path of [
+        '/api/admin/members?view=all',
+        '/api/admin/catalog',
+        `/api/admin/payments?from=${FIN_TODAY}&to=${FIN_TODAY}`,
+        '/api/admin/renewals?view=due',
+        '/api/admin/trainers/load',
+      ]) {
+        expenseOnly(`admin GET ${path}`, (await admin.get(path)).text);
+        expenseOnly(`owner GET ${path}`, (await owner.get(path)).text);
+      }
+
+      // Audit rows hold ids, the category and the amount: never the note, campaign or reason.
+      const rows = await AuditLog.find({
+        action: { $in: ['expense.create', 'expense.void'] },
+      }).lean();
+      expect(rows.map((r) => r.action).sort()).toEqual([
+        'expense.create',
+        'expense.create',
+        'expense.void',
+      ]);
+      for (const r of rows) {
+        expect(Object.keys(r.after as object).sort()).toEqual(['amountPaise', 'category']);
+      }
+      scan('audit rows', JSON.stringify(rows).replace(/"amountPaise":\d+/g, ''));
+      expect(JSON.stringify(rows)).not.toMatch(/@|phone/i);
+    } finally {
+      await fa.cleanup();
+      await Expense.deleteMany({});
     }
   });
 });

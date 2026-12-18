@@ -71,6 +71,7 @@ describe('runSeed', () => {
     expect(await db.collection('offers').countDocuments()).toBe(3);
     expect(await db.collection('memberships').countDocuments()).toBe(7);
     expect(await db.collection('payments').countDocuments()).toBe(13);
+    expect(await db.collection('expenses').countDocuments()).toBe(19);
     expect(await db.collection('postLikes').countDocuments()).toBeGreaterThan(100);
     expect(await User.findOne({ role: 'owner' })).toMatchObject({ firstName: 'Boss' });
   }, 120_000); // two full seeds through the image pipeline; slow when the suite runs in parallel
@@ -307,5 +308,60 @@ describe('runSeed renewals (X-04 phase B)', () => {
       .map((n: { payload: { stage: string } }) => n.payload.stage)
       .sort();
     expect(stages).toEqual(['d0', 'd3', 'd7', 'overdue']);
+  }, 120_000);
+});
+
+describe('runSeed finance report (X-04 phase C)', () => {
+  it('seeds 19 expenses (one void) and the owner sees the monthly report; admin does not', async () => {
+    const now = new Date('2026-12-14T07:30:00Z');
+    await runSeed(store, now, 'Seed-Password-1');
+    const app = createApp({ env: testEnv(), clock: () => now });
+    const owner = request.agent(app);
+    expect((await login(owner, 'owner@boss.local', 'Seed-Password-1')).status).toBe(200);
+
+    const list = (await owner.get('/api/admin/expenses?month=2026-11')).body;
+    expect(list.expenses).toHaveLength(6); // rent, salaries, 2 utilities (one void), Pilates Launch, NYT
+    expect(list.expenses.filter((e: { voided: boolean }) => e.voided)).toHaveLength(1);
+    expect(list.totalPaise).toBe(6000000 + 3000000 + 960000 + 800000 + 1500000);
+    const meta = list.expenses.filter((e: { channel: string }) => e.channel === 'meta_ads');
+    expect(meta.map((e: { campaign: string }) => e.campaign).sort()).toEqual([
+      'New Year Transformation',
+      'Pilates Launch',
+    ]);
+
+    const report = (await owner.get('/api/admin/analytics/finance?from=2026-07&to=2026-12')).body;
+    const row = (m: { month: string }) => report.months.find((x: typeof m) => x.month === m.month);
+    expect(row({ month: '2026-07' })).toMatchObject({ incomePaise: 0, expensesPaise: 6000000 });
+    expect(
+      report.months.map((m: Record<string, number | string>) => [
+        m.month,
+        m.incomePaise,
+        m.expensesPaise,
+        m.profitPaise,
+        m.billedPaise,
+        m.duesOutstandingPaise,
+      ]),
+    ).toEqual([
+      ['2026-07', 0, 6000000, -6000000, 0, 0],
+      ['2026-08', 400000, 6850000, -6450000, 400000, 0],
+      ['2026-09', 1900000, 14420000, -12520000, 3200000, 1300000],
+      ['2026-10', 800000, 10180000, -9380000, 0, 500000],
+      ['2026-11', 900000, 12260000, -11360000, 1450000, 1050000],
+      ['2026-12', 550000, 7200000, -6650000, 0, 500000],
+    ]);
+    expect(report.totals).toEqual({
+      incomePaise: 4550000,
+      expensesPaise: 56910000,
+      profitPaise: -52360000,
+      billedPaise: 5050000,
+      closingDuesPaise: 500000,
+    });
+
+    const admin = request.agent(app);
+    expect((await login(admin, 'admin@boss.local', 'Seed-Password-1')).status).toBe(200);
+    expect((await admin.get('/api/admin/expenses?month=2026-11')).status).toBe(403);
+    expect((await admin.get('/api/admin/analytics/finance?from=2026-07&to=2026-12')).status).toBe(
+      403,
+    );
   }, 120_000);
 });

@@ -490,3 +490,53 @@ describe('renewal reminder fixtures (X-04 phase B)', () => {
     ]);
   });
 });
+
+describe('expense fixtures (X-04 phase C)', () => {
+  const seed = (iso: string) => buildFixtures(new Date(iso)).finance.expenses;
+  const exp = seed('2026-12-14T07:30:00Z');
+
+  it('has 19 rows over six months, one void with a reason, and every category the report needs', () => {
+    expect(exp).toHaveLength(19);
+    expect(exp.filter((e) => e.voidedAt)).toHaveLength(1);
+    expect(exp.find((e) => e.voidedAt)?.voidReason).toBe('Entered twice');
+    const live = exp.filter((e) => !e.voidedAt);
+    expect(live).toHaveLength(18);
+    expect(live.filter((e) => e.category === 'rent').map((e) => e.date)).toEqual([
+      '2026-07-01',
+      '2026-08-01',
+      '2026-09-01',
+      '2026-10-01',
+      '2026-11-01',
+      '2026-12-01',
+    ]);
+    expect(new Set(live.map((e) => e.category))).toEqual(
+      new Set(['rent', 'salaries', 'utilities', 'equipment', 'marketing']),
+    );
+  });
+
+  it('tags marketing with a channel and campaign for the leads report, and nothing else', () => {
+    for (const e of exp) {
+      if (e.category === 'marketing') expect(e.channel).not.toBeNull();
+      else expect([e.channel, e.campaign, e.campaignKey]).toEqual([null, null, null]);
+    }
+    const meta = exp.filter((e) => e.channel === 'meta_ads');
+    expect(meta.map((e) => [e.campaignKey, e.date.slice(0, 7), e.amountPaise])).toEqual([
+      ['new year transformation', '2026-11', 1500000],
+      ['pilates launch', '2026-11', 800000],
+      ['new year transformation', '2026-12', 1200000],
+    ]);
+    expect(exp.filter((e) => e.category === 'marketing' && !e.campaign)).toHaveLength(1);
+  });
+
+  it('uses whole positive paise, unique client ids and no date after the seed day, on any seed day', () => {
+    for (const iso of ['2026-12-14T07:30:00Z', '2027-03-01T07:30:00Z', '2027-01-01T20:00:00Z']) {
+      const rows = seed(iso);
+      const today = new Date(new Date(iso).getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+      for (const e of rows) {
+        expect(Number.isInteger(e.amountPaise) && e.amountPaise > 0).toBe(true);
+        expect(e.date <= today).toBe(true);
+      }
+      expect(new Set(rows.map((e) => e.clientId)).size).toBe(rows.length);
+    }
+  });
+});

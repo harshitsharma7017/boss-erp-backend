@@ -97,5 +97,12 @@ Rules:
   to ignore the hours, for QA); like every job script it uses `.env`, so never point it at a shared DB by accident.
   Without `REDIS_URL` no pushes are queued, but the lists still work. After pulling this, re-seed dev, e2e and
   staging (`npm run seed`) to get Meera's three sent reminders; Aarav has none, so his first sweep sends `d7`.
+- Expenses and the monthly finance report (phase C, task 16): owner only (`/admin/expenses`, `GET /admin/analytics/finance?from=YYYY-MM&to=YYYY-MM`,
+  at most 24 months, not past the current IST month); admin, trainer and member get 403. Expenses are voided, never deleted; `channel` and
+  `campaign` are for marketing only (a marketing row with no channel is stored as `other`). Income = live payments by `receivedOn`
+  month (migrated `priorPaidPaise` is never income); expenses by `date`; billed = live `sale` memberships by `soldOn`. Dues outstanding
+  is the amount still owed at the END of each month (today for the current one), from today's data, so a later void or a backdated
+  payment changes past months; the full rule is on `duesAsOf` in `src/domain/analytics/finance-report.ts`. Audit rows for expenses hold the
+  category and amount only, never the note, campaign or reason. After pulling this, re-seed dev, e2e and staging to get the 19 expenses.
 - Known baseline: 5 tests in `src/inquiries.test.ts` fail when the real date is later than the fixed test clock
   (2026-12-16); they are unrelated to finance.

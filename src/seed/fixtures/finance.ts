@@ -1,4 +1,9 @@
-import type { MembershipSource, PaymentMethod } from '../../contract';
+import type {
+  ExpenseCategory,
+  MarketingChannel,
+  MembershipSource,
+  PaymentMethod,
+} from '../../contract';
 import { financialYear, membershipEndDate } from '../../domain/finance/dates';
 import { discountPaise } from '../../domain/finance/pricing';
 import { formatReceiptNo, receiptCounterId } from '../../domain/finance/receipt';
@@ -447,6 +452,92 @@ export function buildFinance(now: Date) {
     at: sentOn(addDays(meera.endDate, offset)),
   }));
 
+  // Expenses: six months of rent, some salaries, utilities and one piece of equipment, and the
+  // marketing the leads report (phase D) divides by. Dates are the same day of each month back from
+  // the seed month, held at today for the current month so none is in the future.
+  const monthBack = (back: number, day: number) => {
+    const index = Number(today.slice(0, 4)) * 12 + (Number(today.slice(5, 7)) - 1) - back;
+    const date = `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    return date > today ? today : date;
+  };
+  interface ExpenseSpec {
+    back: number;
+    day: number;
+    category: ExpenseCategory;
+    rupees: number;
+    note?: string;
+    channel?: MarketingChannel;
+    campaign?: string;
+    void?: string;
+  }
+  const expenseSpecs: ExpenseSpec[] = [
+    ...[5, 4, 3, 2, 1, 0].map((back): ExpenseSpec => ({
+      back,
+      day: 1,
+      category: 'rent',
+      rupees: 60000,
+      note: 'Studio rent',
+    })),
+    ...[3, 2, 1].map((back): ExpenseSpec => ({
+      back,
+      day: 28,
+      category: 'salaries',
+      rupees: 30000,
+      note: 'Staff pay',
+    })),
+    { back: 4, day: 5, category: 'utilities', rupees: 8500, note: 'Electricity' },
+    { back: 3, day: 5, category: 'utilities', rupees: 9200, note: 'Electricity' },
+    { back: 2, day: 5, category: 'utilities', rupees: 8800, note: 'Electricity' },
+    { back: 1, day: 5, category: 'utilities', rupees: 9600, note: 'Electricity' },
+    { back: 1, day: 6, category: 'utilities', rupees: 9600, void: 'Entered twice' },
+    { back: 3, day: 12, category: 'equipment', rupees: 45000, note: 'Two treadmills serviced' },
+    { back: 2, day: 20, category: 'marketing', rupees: 3000, channel: 'print', note: 'Pamphlets' },
+    {
+      back: 1,
+      day: 10,
+      category: 'marketing',
+      rupees: 15000,
+      channel: 'meta_ads',
+      campaign: 'New Year Transformation',
+    },
+    {
+      back: 1,
+      day: 15,
+      category: 'marketing',
+      rupees: 8000,
+      channel: 'meta_ads',
+      campaign: 'Pilates Launch',
+    },
+    {
+      back: 0,
+      day: 2,
+      category: 'marketing',
+      rupees: 12000,
+      channel: 'meta_ads',
+      campaign: 'New Year Transformation',
+    },
+  ];
+  const expenses = expenseSpecs.map((e, i) => {
+    const date = monthBack(e.back, e.day);
+    return {
+      _id: oid(KIND.expense, i + 1),
+      date,
+      category: e.category,
+      amountPaise: rupees(e.rupees),
+      note: e.note ?? '',
+      channel: e.category === 'marketing' ? (e.channel ?? 'other') : null,
+      campaign: e.campaign ?? null,
+      campaignKey: e.campaign ? nameKeyOf(e.campaign) : null,
+      recordedBy: owner,
+      clientId: `seed-expense-${i + 1}`,
+      voidedAt: e.void ? at(date) : null,
+      voidedBy: e.void ? owner : null,
+      voidReason: e.void ?? null,
+      createdAt: at(date),
+      updatedAt: at(date),
+    };
+  });
+
   const counters = [...seq.entries()].map(([fy, n]) => ({ _id: receiptCounterId(fy), seq: n }));
   const businessSettings = [
     { key: 'default', trainerClientLimit: 25, updatedBy: owner, createdAt: now, updatedAt: now },
@@ -463,5 +554,6 @@ export function buildFinance(now: Date) {
     businessSettings,
     renewalReminders,
     notifications,
+    expenses,
   };
 }
