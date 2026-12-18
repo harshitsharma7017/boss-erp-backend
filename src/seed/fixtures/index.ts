@@ -3,6 +3,7 @@ import { buildCheckIns } from './checkins';
 import { buildEvents } from './events';
 import { buildFinance } from './finance';
 import { buildInquiries } from './inquiries';
+import { buildMetaLeads } from './leads';
 import { buildMeals } from './diet';
 import {
   CHANNELS,
@@ -41,6 +42,8 @@ export function buildFixtures(now: Date = new Date()) {
     events: buildEvents(now),
     meals: buildMeals(now),
     inquiries: buildInquiries(now),
+    // Meta ads leads, in the same collection as `inquiries` (kept apart so the original six are untouched).
+    metaLeads: buildMetaLeads(now),
     finance: buildFinance(now),
   };
 }

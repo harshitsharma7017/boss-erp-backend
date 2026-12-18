@@ -9,6 +9,9 @@ import { csrfToken, createUser, loginAs, type TestRole } from './test/auth-helpe
 import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
 import { AuditLog } from './models/audit-log';
 import { Expense } from './models/expense';
+import { Inquiry } from './models/inquiry';
+import { LeadMonthStat } from './models/lead-month-stat';
+import { Membership } from './models/membership';
 import { BuddyProfile } from './models/buddy-profile';
 import { User } from './models/user';
 import { runRenewalSweep } from './jobs/handlers/renewal-sweep';
@@ -299,6 +302,11 @@ const ENDPOINTS: Endpoint[] = [
     path: '/api/admin/analytics/finance?from=2026-01&to=2026-12',
     allowed: ['owner'],
   },
+  // Sales, offers, conversion and Meta leads: the owner only. The import is a CSV upload for owner and admin
+  // (the matrix sends no file, which is a 400 for the roles that may call it, never a 403).
+  { method: 'get', path: '/api/admin/analytics/sales?from=2026-01&to=2026-12', allowed: ['owner'] },
+  { method: 'get', path: '/api/admin/analytics/leads?from=2026-01&to=2026-12', allowed: ['owner'] },
+  { method: 'post', path: '/api/admin/inquiries/import', allowed: ['owner', 'admin'], body: {} },
   { method: 'get', path: '/api/trainer/clients', allowed: ['trainer'] },
   { method: 'get', path: '/api/members/me/membership', allowed: ['member'] },
   { method: 'get', path: '/api/members/me/payments', allowed: ['member'] },
@@ -1402,6 +1410,185 @@ describe('FIN-X expenses and the finance report: owner only, no leaks (phase C)'
     } finally {
       await fa.cleanup();
       await Expense.deleteMany({});
+    }
+  });
+});
+
+describe('FIN-X sales, offers and Meta leads: owner only, no leaks (phase D)', () => {
+  it('keeps lead names, phones, campaigns, offers and amounts out of every other response and the audit log', async () => {
+    await clearBuddy();
+    await seedChannels();
+    await syncFinanceIndexes();
+    await Inquiry.syncIndexes();
+    await LeadMonthStat.syncIndexes();
+    await clearFinance();
+    await Promise.all([Inquiry.deleteMany({}), LeadMonthStat.deleteMany({})]);
+    await AuditLog.deleteMany({});
+    const fa = await feedApp({ clock: () => FIN_NOW, importsPerHour: 1000 });
+    try {
+      const { agent: aarav, user: aaravUser } = await eligibleMember(fa.app, 'Aarav');
+      const { agent: kabir } = await eligibleMember(fa.app, 'Kabir');
+      await createUser('owner');
+      await createUser('admin');
+      await createUser('trainer');
+      const owner = await loginAs(fa.app, 'owner');
+      const admin = await loginAs(fa.app, 'admin');
+      const trainer = await loginAs(fa.app, 'trainer');
+
+      const NAME_A = 'Quillmeta Anika';
+      const NAME_B = 'Quillmeta Bhaskar';
+      const PHONE_A = '9000800001';
+      const PHONE_B = '9000800002';
+      const EMAIL = 'anika.meta@leads.example';
+      const LEAD_ID = 'quillid-9001';
+      const CAMPAIGN = 'Quillcampaign Reach';
+      const OFFER = 'Quilloffer Spring';
+      const csv = [
+        'id,created_time,full_name,phone_number,email,campaign_name',
+        `l:${LEAD_ID},2026-12-10T10:00:00+05:30,${NAME_A},p:+91${PHONE_A},${EMAIL},${CAMPAIGN}`,
+        `l:quillid-9002,2026-12-11T10:00:00+05:30,${NAME_B},p:+91${PHONE_B},,${CAMPAIGN}`,
+      ].join('\r\n');
+      const upload = async (agent: Agent, qs: string) =>
+        agent
+          .post(`/api/admin/inquiries/import${qs}`)
+          .set('X-CSRF-Token', await csrfToken(agent))
+          .attach('file', Buffer.from(csv), 'leads.csv');
+
+      // The roles that may not import are refused, and the refusal says nothing about the file.
+      for (const agent of [trainer, kabir, aarav]) {
+        const res = await upload(agent, '');
+        expect(res.status).toBe(403);
+        for (const m of [NAME_A, NAME_B, PHONE_A, EMAIL, LEAD_ID, CAMPAIGN]) {
+          expect(res.text).not.toContain(m);
+        }
+      }
+      expect(await Inquiry.countDocuments()).toBe(0);
+      const dryRun = await upload(admin, '?dryRun=1');
+      expect(dryRun.status).toBe(200);
+      const committed = await upload(admin, '');
+      expect(committed.status).toBe(200);
+      expect(committed.body).toMatchObject({ dryRun: false, total: 2, created: 2 });
+      assertNoPersonalData(committed.body, { path: 'POST /admin/inquiries/import' });
+      assertNoPersonalData(dryRun.body, { path: 'POST /admin/inquiries/import?dryRun=1' });
+      expect(JSON.stringify(committed.body)).not.toContain(NAME_A);
+
+      const SPEND = 7654321;
+      const PRICE = 5432100;
+      const spend = await send(owner, 'post', '/api/admin/expenses', {
+        clientId: randomUUID(),
+        date: FIN_TODAY,
+        category: 'marketing',
+        channel: 'meta_ads',
+        campaign: CAMPAIGN,
+        amountPaise: SPEND,
+      });
+      expect(spend.status).toBe(201);
+      const membership = await insertMembership(aaravUser.id, addDays(FIN_TODAY, 60), {
+        pricePaise: PRICE,
+        discountPaise: 1234567,
+        soldOn: FIN_TODAY,
+        offer: { offerId: aaravUser.id, name: OFFER, kind: 'flat', value: 1234567 },
+      });
+      await insertPayment(membership.id, aaravUser.id, { amountPaise: 2468013 });
+
+      const month = FIN_TODAY.slice(0, 7);
+      const sales = await owner.get(`/api/admin/analytics/sales?from=${month}&to=${month}`);
+      const leads = await owner.get(`/api/admin/analytics/leads?from=${month}&to=${month}`);
+      expect(sales.status).toBe(200);
+      expect(leads.status).toBe(200);
+      expect(leads.body.months[0]).toMatchObject({ metaLeads: 2, metaSpendPaise: SPEND });
+      const ownerView = JSON.stringify([sales.body, leads.body]);
+      for (const m of [CAMPAIGN, OFFER, String(SPEND), String(PRICE), '1234567']) {
+        expect(ownerView, `owner view lacks ${m}`).toContain(m);
+      }
+      // The reports are anonymous: no lead name, phone, email or id.
+      for (const m of [NAME_A, NAME_B, PHONE_A, PHONE_B, EMAIL, LEAD_ID]) {
+        expect(ownerView).not.toContain(m);
+      }
+      assertNoPersonalData(sales.body, { path: 'GET /admin/analytics/sales' });
+      assertNoPersonalData(leads.body, { path: 'GET /admin/analytics/leads' });
+
+      // Admin, trainer and members are refused, and the refusal says nothing.
+      const leaks = [NAME_A, NAME_B, PHONE_A, PHONE_B, EMAIL, LEAD_ID, CAMPAIGN, OFFER];
+      const amounts = [String(SPEND), String(PRICE), '1234567', '2468013'];
+      const scan = (label: string, text: string, markers = [...leaks, ...amounts]) => {
+        for (const m of markers) expect(text, `${label} leaks ${m}`).not.toContain(m);
+      };
+      for (const agent of [admin, trainer, kabir, aarav]) {
+        for (const path of [
+          `/api/admin/analytics/sales?from=${month}&to=${month}`,
+          `/api/admin/analytics/leads?from=${month}&to=${month}`,
+        ]) {
+          const res = await agent.get(path);
+          expect(res.status, path).toBe(403);
+          scan(`refused GET ${path}`, res.text);
+        }
+      }
+
+      // Every GET outside the finance and inquiry screens, as every role that may call it.
+      const staffOnly =
+        /\/admin\/(catalog|members|memberships|payments|trainers|business-settings|renewals|expenses|analytics)|\/trainer\/|\/members\/me\/(membership|payments)|\/inquiries/;
+      const agentsByRole: Record<TestRole, Agent> = { owner, admin, trainer, member: kabir };
+      for (const e of ENDPOINTS.filter((x) => x.method === 'get' && !staffOnly.test(x.path))) {
+        for (const role of e.allowed) {
+          scan(`${role} GET ${e.path}`, (await agentsByRole[role].get(e.path)).text);
+        }
+      }
+      for (const path of [
+        '/api/feed',
+        '/api/notifications',
+        '/api/buddy/top-match',
+        '/api/events',
+        '/api/members/me/dashboard',
+        '/api/members/me/membership',
+      ]) {
+        scan(`member GET ${path}`, (await kabir.get(path)).text, leaks);
+        scan(`payer GET ${path}`, (await aarav.get(path)).text, [
+          NAME_A,
+          NAME_B,
+          PHONE_A,
+          EMAIL,
+          CAMPAIGN,
+        ]);
+      }
+      // The other staff screens may show the member's own sale, but never a lead.
+      for (const path of [
+        '/api/admin/members?view=all',
+        '/api/admin/catalog',
+        '/api/admin/renewals?view=due',
+      ]) {
+        for (const agent of [admin, owner]) {
+          scan(`GET ${path}`, (await agent.get(path)).text, [
+            NAME_A,
+            NAME_B,
+            PHONE_B,
+            EMAIL,
+            LEAD_ID,
+          ]);
+        }
+      }
+      // The lead list is where leads live: admin sees them, the trainer and a member do not.
+      expect((await admin.get('/api/admin/inquiries?view=open')).text).toContain(NAME_A);
+      for (const agent of [trainer, kabir]) {
+        const res = await agent.get('/api/admin/inquiries?view=open');
+        expect(res.status).toBe(403);
+        scan('refused inquiries', res.text, leaks);
+      }
+
+      // The import wrote one audit row, holding a count and nothing else.
+      const rows = await AuditLog.find({ action: 'inquiry.import' }).lean();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.after).toEqual({ count: 2 });
+      expect(JSON.stringify(rows)).not.toMatch(/@|phone/i);
+      scan('audit rows', JSON.stringify(rows), leaks);
+    } finally {
+      await fa.cleanup();
+      await Promise.all([
+        Inquiry.deleteMany({}),
+        LeadMonthStat.deleteMany({}),
+        Membership.deleteMany({}),
+        Expense.deleteMany({}),
+      ]);
     }
   });
 });

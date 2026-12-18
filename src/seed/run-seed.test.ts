@@ -64,7 +64,7 @@ describe('runSeed', () => {
     expect(await db.collection('check_ins').countDocuments()).toBe(85);
     expect(await db.collection('check_in_stats').countDocuments()).toBe(5);
     expect(await db.collection('events').countDocuments()).toBe(3);
-    expect(await db.collection('inquiries').countDocuments()).toBe(6);
+    expect(await db.collection('inquiries').countDocuments()).toBe(10); // 6 walk-in/phone + 4 Meta ads (phase D)
     expect(await db.collection('modes').countDocuments()).toBe(2);
     expect(await db.collection('plans').countDocuments()).toBe(7);
     expect(await db.collection('batches').countDocuments()).toBe(4);
@@ -201,7 +201,7 @@ describe('runSeed inquiries (INQ-20)', () => {
   it('seeds six inquiries with a due count of 2, the Kabir match, and the indexes', async () => {
     const now = new Date('2026-12-14T07:30:00Z'); // 13:00 IST
     await runSeed(store, now, 'Seed-Password-1');
-    expect(await Inquiry.countDocuments()).toBe(6);
+    expect(await Inquiry.countDocuments()).toBe(10); // the original six plus four Meta ads leads (phase D)
     const indexes = await Inquiry.collection.indexes();
     expect(indexes.some((i) => i.expireAfterSeconds === 0 && i.key.purgeAt === 1)).toBe(true);
     expect(indexes.some((i) => i.unique && i.partialFilterExpression?.open === true)).toBe(true);
@@ -216,7 +216,7 @@ describe('runSeed inquiries (INQ-20)', () => {
       ['Ananya', 'today'],
     ]);
     const open = (await agent.get('/api/admin/inquiries?view=open')).body.inquiries;
-    expect(open).toHaveLength(4);
+    expect(open).toHaveLength(7); // the original four plus three open Meta leads, none due
     const kabir = open.find((i: { name: string }) => i.name === 'Kabir S.');
     const detail = (await agent.get(`/api/admin/inquiries/${kabir.id}`)).body.inquiry;
     expect(detail.match).toMatchObject({ firstName: 'Kabir' });
@@ -224,7 +224,65 @@ describe('runSeed inquiries (INQ-20)', () => {
     expect(enrolled).toHaveLength(1);
     const aarav = (await agent.get(`/api/admin/inquiries/${enrolled[0].id}`)).body.inquiry;
     expect(aarav.member).toMatchObject({ firstName: 'Aarav' });
-    expect((await agent.get('/api/admin/inquiries?view=lost')).body.inquiries).toHaveLength(1);
+    expect((await agent.get('/api/admin/inquiries?view=lost')).body.inquiries).toHaveLength(2);
+  }, 120_000);
+});
+
+describe('runSeed leads and sales (X-04 phase D)', () => {
+  it('seeds Meta leads whose counters, cost per lead, sales and conversion read right through the API', async () => {
+    const now = new Date('2026-12-14T07:30:00Z');
+    await runSeed(store, now, 'Seed-Password-1');
+    const app = createApp({ env: testEnv(), clock: () => now });
+    const agent = request.agent(app);
+    expect((await login(agent, 'owner@boss.local', 'Seed-Password-1')).status).toBe(200);
+
+    const leads = (await agent.get('/api/admin/analytics/leads?from=2026-11&to=2026-12')).body;
+    expect(leads.dataSources).toEqual({
+      leads: 'staff_entry_and_csv_import',
+      spend: 'owner_expenses',
+      synced: false,
+    });
+    expect(
+      leads.months.map((m: Record<string, unknown>) => [
+        m.month,
+        m.metaLeads,
+        m.metaSpendPaise,
+        m.cplPaise,
+      ]),
+    ).toEqual([
+      ['2026-11', 3, 2_300_000, 766_667],
+      ['2026-12', 1, 1_200_000, 1_200_000],
+    ]);
+    expect(
+      leads.campaigns.map((c: Record<string, unknown>) => [
+        c.campaign,
+        c.leads,
+        c.spendPaise,
+        c.cplPaise,
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['New Year Transformation', 3, 2_700_000, 900_000],
+        ['Pilates Launch', 1, 800_000, 800_000],
+      ]),
+    );
+    expect(leads.totals).toMatchObject({ metaLeads: 4, metaSpendPaise: 3_500_000 });
+
+    // The lost Meta lead is still in the list and its counter survives a purge: the counters are separate.
+    expect(
+      await mongoose.connection.db!.collection('lead_month_stats').countDocuments(),
+    ).toBeGreaterThan(0);
+
+    const sales = (await agent.get('/api/admin/analytics/sales?from=2026-01&to=2026-12')).body;
+    const totals = sales.conversion.reduce(
+      (a: { ended: number; toYear: number; notRenewed: number }, m: Record<string, number>) => ({
+        ended: a.ended + m.ended!,
+        toYear: a.toYear + m.toYear!,
+        notRenewed: a.notRenewed + m.notRenewed!,
+      }),
+      { ended: 0, toYear: 0, notRenewed: 0 },
+    );
+    expect(totals).toMatchObject({ ended: 2, toYear: 1, notRenewed: 1 });
   }, 120_000);
 });
 

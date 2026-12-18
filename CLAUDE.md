@@ -104,5 +104,16 @@ Rules:
   is the amount still owed at the END of each month (today for the current one), from today's data, so a later void or a backdated
   payment changes past months; the full rule is on `duesAsOf` in `src/domain/analytics/finance-report.ts`. Audit rows for expenses hold the
   category and amount only, never the note, campaign or reason. After pulling this, re-seed dev, e2e and staging to get the 19 expenses.
+- Sales, offers and Meta leads (phase D, tasks 7 and 15): there is no Meta API access, so leads arrive by staff uploading the
+  Meta Lead Ads CSV export (`POST /admin/inquiries/import`, owner and admin; `?dryRun=1` first, then the real upload). At most 500
+  rows and 1 MiB, 10 real imports per hour per user. The file is untrusted (never stored, never logged, nothing executed; a leading
+  `= + - @` is neutralised in anything echoed); a lead is skipped when its Meta lead id or an open inquiry's mobile already exists,
+  so uploading the same file twice creates nothing the second time. Spend comes from owner-entered marketing expenses with channel
+  `meta_ads`, matched to leads by campaign name (case and spacing ignored); nothing is synced. `lead_month_stats` holds anonymous
+  lead counters that survive the 180-day purge of lost inquiries. Run `npm run job:lead-stats` once after deploying this (it fills
+  the counters from the inquiries still stored and never lowers one; `-- --replace` rebuilds from scratch and forgets purged
+  leads). Reports: `GET /admin/analytics/sales` and `/leads?from=YYYY-MM&to=YYYY-MM`, owner only (the 3 to 12 month conversion
+  rule is on `conversionByMonth` in `src/domain/analytics/sales.ts`). After pulling this, re-seed dev, e2e and staging to get the
+  four Meta leads.
 - Known baseline: 5 tests in `src/inquiries.test.ts` fail when the real date is later than the fixed test clock
   (2026-12-16); they are unrelated to finance.

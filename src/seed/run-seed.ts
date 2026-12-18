@@ -9,6 +9,7 @@ import { Batch } from '../models/batch';
 import { BusinessSettings } from '../models/business-settings';
 import { Counter } from '../models/counter';
 import { Inquiry } from '../models/inquiry';
+import { LeadMonthStat } from '../models/lead-month-stat';
 import { Membership } from '../models/membership';
 import { Mode } from '../models/mode';
 import { Offer } from '../models/offer';
@@ -19,6 +20,7 @@ import { RenewalContact } from '../models/renewal-contact';
 import { RenewalReminder } from '../models/renewal-reminder';
 import { TrainerAssignment } from '../models/trainer-assignment';
 import { recomputeAllStats } from '../services/checkins/stats';
+import { rebuildLeadStats } from '../services/leads/lead-stats';
 import { Attendance } from '../models/attendance';
 import { Block } from '../models/block';
 import { BuddyInvite } from '../models/buddy-invite';
@@ -107,6 +109,7 @@ export async function runSeed(
     MealLog.syncIndexes(),
     DietAiUsage.syncIndexes(),
     Inquiry.syncIndexes(),
+    LeadMonthStat.syncIndexes(),
     Mode.syncIndexes(),
     Plan.syncIndexes(),
     Batch.syncIndexes(),
@@ -209,7 +212,8 @@ export async function runSeed(
   await Story.insertMany(stories);
   await GymEventModel.insertMany(events);
   await MealLog.insertMany(meals);
-  await Inquiry.insertMany(f.inquiries);
+  await Inquiry.insertMany([...f.inquiries, ...f.metaLeads]);
+  await rebuildLeadStats({ replace: true }); // the anonymous counters, from the inquiries just inserted
   await Mode.insertMany(f.finance.modes);
   await Plan.insertMany(f.finance.plans);
   await Batch.insertMany(f.finance.batches);

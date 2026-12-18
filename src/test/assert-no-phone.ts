@@ -16,7 +16,10 @@ export function assertNoPhone(body: unknown, path = 'body'): void {
   }
   if (body && typeof body === 'object') {
     for (const [key, value] of Object.entries(body)) {
-      expect(PHONE_KEY.test(key), `phone key at ${path}.${key}`).toBe(false);
+      // The one allowed "phone" key: a lead count under `bySource`, keyed by the inquiry source `phone`
+      // (a phone call), never a number. Only a plain integer count is let through.
+      const sourceCount = key === 'phone' && path.endsWith('.bySource') && Number.isInteger(value);
+      if (!sourceCount) expect(PHONE_KEY.test(key), `phone key at ${path}.${key}`).toBe(false);
       assertNoPhone(value, `${path}.${key}`);
     }
     return;
