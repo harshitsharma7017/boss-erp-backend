@@ -187,8 +187,17 @@ export const leadsReportSchema = z.object({
   from: monthSchema,
   to: monthSchema,
   currentMonth: monthSchema,
+  /**
+   * Where the numbers come from, so a screen never calls them live: leads are typed in or imported
+   * from a CSV the staff uploaded, spend is the owner's expenses. Nothing is synced from Meta.
+   */
+  dataSources: z.object({
+    leads: z.literal('staff_entry_and_csv_import'),
+    spend: z.literal('owner_expenses'),
+    synced: z.literal(false),
+  }),
   months: z.array(leadsMonthSchema).min(1).max(REPORT_MAX_MONTHS),
-  /** Most leads first. */
+  /** Most leads first, then most spend. */
   campaigns: z.array(leadsCampaignSchema),
   /** Meta spend with no campaign entered, and Meta leads with no campaign. */
   unassignedSpendPaise: paiseSchema,

@@ -1197,6 +1197,7 @@ describe('phase D contract: Meta leads, sales and cost per lead', () => {
       from: '2026-12',
       to: '2026-12',
       currentMonth: '2026-12',
+      dataSources: { leads: 'staff_entry_and_csv_import', spend: 'owner_expenses', synced: false },
       months: [month],
       campaigns: [],
       unassignedSpendPaise: 1500000,
@@ -1210,6 +1211,13 @@ describe('phase D contract: Meta leads, sales and cost per lead', () => {
       },
     };
     expect(fin.leadsReportSchema.safeParse(report).success).toBe(true);
+    // Never presented as synced.
+    expect(
+      fin.leadsReportSchema.safeParse({
+        ...report,
+        dataSources: { ...report.dataSources, synced: true },
+      }).success,
+    ).toBe(false);
     expect(
       fin.leadsReportSchema.safeParse({ ...report, months: [{ ...month, cplPaise: 1.5 }] }).success,
     ).toBe(false);
