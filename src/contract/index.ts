@@ -23,3 +23,4 @@ export * from './schemas/analytics';
 
 // remaining-backend
 export * from './schemas/club';
+export * from './schemas/water';

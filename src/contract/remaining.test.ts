@@ -25,3 +25,27 @@ describe('club settings contract', () => {
     expect(contract.AUDIT_ACTIONS).toContain('club_settings.update');
   });
 });
+
+describe('water contract', () => {
+  it('goal accepts 1000 to 6000 in 250 steps only', () => {
+    for (const goalMl of [1000, 3000, 3250, 6000]) {
+      expect(contract.putWaterGoalSchema.safeParse({ goalMl }).success).toBe(true);
+    }
+    for (const goalMl of [750, 1100, 6250, 3000.5, '3000']) {
+      expect(contract.putWaterGoalSchema.safeParse({ goalMl }).success).toBe(false);
+    }
+  });
+
+  it('a day total is 0 to 10,000 ml', () => {
+    expect(contract.putWaterDaySchema.safeParse({ ml: 0 }).success).toBe(true);
+    expect(contract.putWaterDaySchema.safeParse({ ml: 10_000 }).success).toBe(true);
+    expect(contract.putWaterDaySchema.safeParse({ ml: 10_001 }).success).toBe(false);
+    expect(contract.putWaterDaySchema.safeParse({ ml: -250 }).success).toBe(false);
+  });
+
+  it('the query defaults to 7 days and caps at 30', () => {
+    expect(contract.myWaterQuerySchema.parse({}).days).toBe(7);
+    expect(contract.myWaterQuerySchema.safeParse({ days: '31' }).success).toBe(false);
+    expect(contract.myWaterQuerySchema.safeParse({ days: '0' }).success).toBe(false);
+  });
+});

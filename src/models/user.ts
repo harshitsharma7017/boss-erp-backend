@@ -55,6 +55,8 @@ const userSchema = new Schema(
       default: null,
     },
     status: { type: String, enum: USER_STATUSES, default: 'active', required: true },
+    // Water: the member's daily goal in ml. Null means the default (3,000).
+    waterGoalMl: { type: Number, default: null },
   },
   {
     timestamps: true,
