@@ -17,6 +17,7 @@
     "start:worker": "node --env-file-if-exists=.env dist/worker.js",
     "job:buddy-sweep": "tsx --env-file-if-exists=.env scripts/buddy-sweep.ts",
     "job:checkin-stats": "tsx --env-file-if-exists=.env scripts/checkin-stats.ts",
+    "job:lead-stats": "tsx --env-file-if-exists=.env scripts/lead-stats.ts",
     "job:media-sweep": "tsx --env-file-if-exists=.env scripts/media-sweep.ts",
     "job:missed-sweep": "tsx --env-file-if-exists=.env scripts/missed-sweep.ts",
     "job:renewal-sweep": "tsx --env-file-if-exists=.env scripts/renewal-sweep.ts",

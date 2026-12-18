@@ -18,10 +18,12 @@ import {
   statusFields,
 } from '../../domain/inquiries/rules';
 import { todayIst } from '../../domain/roster-rules';
+import { campaignKeyOf } from '../../domain/leads/campaign';
 import { audit } from '../../lib/audit';
 import { HttpError } from '../../lib/http-error';
 import { Inquiry, type InquiryRow } from '../../models/inquiry';
 import { User } from '../../models/user';
+import { bumpLeadStat, moveLeadStat, statKeyOf } from '../leads/lead-stats';
 import type { MemberRef } from './dto';
 
 type CreateInput = ReturnType<typeof createInquirySchema.parse>;
@@ -30,6 +32,8 @@ export const inquiryNotFound = () => new HttpError(404, 'Inquiry not found', 'in
 export const inquiryClosed = () => new HttpError(409, 'This inquiry is closed', 'inquiry_closed');
 const dateInvalid = () =>
   new HttpError(400, 'Pick a follow-up date from today to a year ahead', 'follow_up_date_invalid');
+const campaignNotAllowed = () =>
+  new HttpError(400, 'A campaign is for Meta ads inquiries only', 'campaign_not_allowed');
 const inquiryExists = (inquiryId: unknown) =>
   new HttpError(409, 'An open inquiry already has this mobile number', 'inquiry_exists', {
     inquiryId: String(inquiryId),
@@ -148,6 +152,7 @@ export async function createInquiry(staffId: string, input: CreateInput, now: Da
   if (dup) throw inquiryExists(dup._id);
 
   const _id = new mongoose.Types.ObjectId();
+  const campaign = input.source === 'meta_ads' ? (input.campaign ?? null) : null;
   try {
     await withTx(async (s) => {
       await Inquiry.create(
@@ -160,6 +165,8 @@ export async function createInquiry(staffId: string, input: CreateInput, now: Da
             gender: input.gender ?? null,
             dateOfBirth: input.dateOfBirth ? dayDate(input.dateOfBirth) : null,
             source: input.source,
+            campaign,
+            campaignKey: campaign ? campaignKeyOf(campaign) : null,
             goal: input.goal ?? null,
             preferredTime: input.preferredTime ?? null,
             notes: input.notes,
@@ -168,9 +175,16 @@ export async function createInquiry(staffId: string, input: CreateInput, now: Da
             createdBy: staffId,
             updatedBy: staffId,
             clientId: input.clientId,
+            // The injected clock, not the database's: lead stats count it by IST month.
+            createdAt: now,
           },
         ],
         { session: s },
+      );
+      await bumpLeadStat(
+        statKeyOf({ createdAt: now, source: input.source, campaign }),
+        { created: 1 },
+        s,
       );
       await audit(
         {
@@ -207,9 +221,22 @@ export async function updateInquiry(id: string, staffId: string, input: UpdateIn
   if (input.followUpOn !== undefined && !followUpDateAllowed(input.followUpOn, todayIst(now))) {
     throw dateInvalid();
   }
+  // Campaign rules: only Meta ads inquiries carry one; leaving Meta ads clears it.
+  const source = input.source ?? before.source;
+  let campaign = input.campaign !== undefined ? input.campaign : (before.campaign ?? null);
+  if (source !== 'meta_ads') {
+    if (input.campaign) throw campaignNotAllowed();
+    campaign = null;
+  }
+  const { campaign: _c, ...rest } = input;
   const set: Record<string, unknown> = {};
   const changed: string[] = [];
-  for (const [key, raw] of Object.entries(input)) {
+  const effective: Record<string, unknown> = {
+    ...rest,
+    campaign,
+    campaignKey: campaign ? campaignKeyOf(campaign) : null,
+  };
+  for (const [key, raw] of Object.entries(effective)) {
     if (raw === undefined) continue;
     const value =
       (key === 'dateOfBirth' || key === 'followUpOn') && raw !== null
@@ -221,6 +248,8 @@ export async function updateInquiry(id: string, staffId: string, input: UpdateIn
     }
   }
   if (!changed.length) return before;
+  // campaignKey follows campaign; it is not a field of its own to report.
+  const reported = changed.filter((c) => c !== 'campaignKey');
   try {
     await withTx(async (s) => {
       const res = await Inquiry.updateOne(
@@ -229,13 +258,20 @@ export async function updateInquiry(id: string, staffId: string, input: UpdateIn
         { session: s },
       );
       if (res.matchedCount === 0) throw inquiryClosed();
+      if ('source' in set || 'campaignKey' in set) {
+        await moveLeadStat(
+          statKeyOf(before),
+          statKeyOf({ createdAt: before.createdAt, source, campaign }),
+          s,
+        );
+      }
       await audit(
         {
           actorId: staffId,
           action: 'inquiry.update',
           entity: 'inquiry',
           entityId: before._id,
-          after: { changed },
+          after: { changed: reported },
         },
         { session: s },
       );

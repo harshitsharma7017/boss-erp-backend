@@ -5,6 +5,7 @@ import { audit } from '../../lib/audit';
 import { HttpError } from '../../lib/http-error';
 import { Inquiry, type InquiryRow } from '../../models/inquiry';
 import { User } from '../../models/user';
+import { bumpLeadStat, statKeyOf } from '../leads/lead-stats';
 import { createUserAccount, issueTemporaryPassword } from '../users/create-user';
 import { findInquiry, findMatch, inquiryClosed, withTx } from './inquiries';
 
@@ -55,6 +56,8 @@ async function closeAsEnrolled(
     { session },
   );
   if (res.matchedCount === 0) throw inquiryClosed();
+  // In this transaction: a failed counter rolls the enrolment (and the new user) back too.
+  await bumpLeadStat(statKeyOf(row), { enrolled: 1 }, session);
   await audit(
     {
       actorId: staffId,

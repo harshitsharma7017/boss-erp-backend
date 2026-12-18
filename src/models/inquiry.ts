@@ -1,5 +1,6 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import {
+  INQUIRY_CAMPAIGN_MAX,
   INQUIRY_FOLLOW_UPS_MAX,
   INQUIRY_GENDERS,
   INQUIRY_GOALS,
@@ -38,6 +39,11 @@ const inquirySchema = new Schema(
     gender: { type: String, enum: INQUIRY_GENDERS, default: null },
     dateOfBirth: { type: Date, default: null },
     source: { type: String, enum: INQUIRY_SOURCES, required: true },
+    // Meta ads only: the campaign as written, and its normalised key (matches the expenses' campaign).
+    campaign: { type: String, default: null, maxlength: INQUIRY_CAMPAIGN_MAX },
+    campaignKey: { type: String, default: null, maxlength: INQUIRY_CAMPAIGN_MAX },
+    // The Meta lead id from an imported CSV. Kept after enrolment, so a re-upload never duplicates it.
+    externalLeadId: { type: String, default: null, maxlength: 64 },
     goal: { type: String, enum: INQUIRY_GOALS, default: null },
     preferredTime: { type: String, enum: INQUIRY_TIMES, default: null },
     notes: { type: String, default: '', maxlength: INQUIRY_NOTES_MAX },
@@ -66,6 +72,12 @@ const inquirySchema = new Schema(
 inquirySchema.index({ createdBy: 1, clientId: 1 }, { unique: true });
 // One open inquiry per mobile; closed ones never block.
 inquirySchema.index({ phone: 1 }, { unique: true, partialFilterExpression: { open: true } });
+// A Meta lead id is imported once, whatever became of the inquiry (partial: most rows have none).
+inquirySchema.index(
+  { externalLeadId: 1 },
+  { unique: true, partialFilterExpression: { externalLeadId: { $type: 'string' } } },
+);
+inquirySchema.index({ source: 1, createdAt: 1 }); // lead stats rebuild and reports
 inquirySchema.index({ open: 1, followUpOn: 1, _id: 1 }); // Due and the due count
 inquirySchema.index({ open: 1, createdAt: -1, _id: -1 }); // Open
 inquirySchema.index({ status: 1, closedAt: -1, _id: -1 }); // Enrolled and Lost
