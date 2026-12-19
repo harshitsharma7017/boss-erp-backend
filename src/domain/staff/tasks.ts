@@ -26,10 +26,12 @@ export function canAssign(
   actor: Actor,
   assignee: { id: string; role: Role },
 ): 'ok' | 'not_allowed' | 'invalid' {
-  if (assignee.role !== 'admin' && assignee.role !== 'trainer') return 'invalid';
-  if (actor.role === 'owner') return 'ok';
+  if (actor.role === 'owner') {
+    return assignee.role === 'admin' || assignee.role === 'trainer' ? 'ok' : 'invalid';
+  }
   if (actor.role === 'admin') {
-    return assignee.role === 'trainer' || assignee.id === actor.id ? 'ok' : 'not_allowed';
+    if (assignee.role === 'trainer' || assignee.id === actor.id) return 'ok';
+    return assignee.role === 'owner' || assignee.role === 'admin' ? 'not_allowed' : 'invalid';
   }
   return 'not_allowed';
 }

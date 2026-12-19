@@ -31,6 +31,8 @@ import { adminEventsRouter } from './routes/admin-events';
 import { adminFinanceRouter } from './routes/admin-finance';
 import { adminInquiriesRouter } from './routes/admin-inquiries';
 import { adminKpisRouter } from './routes/admin-kpis';
+import { adminTeamRouter } from './routes/admin-team';
+import { staffWorkRouter } from './routes/staff-work';
 import { adminSafetyRouter } from './routes/admin-safety';
 import { blocksRouter } from './routes/blocks';
 import { buddyRouter } from './routes/buddy';
@@ -130,6 +132,8 @@ export function createApp({
   api.use('/admin', adminFinanceRouter(ctx));
   api.use('/admin', adminAnalyticsRouter(ctx));
   api.use('/admin', adminKpisRouter(ctx));
+  api.use('/admin', adminTeamRouter(ctx));
+  api.use('/staff', staffWorkRouter(ctx));
   const feedWrites = writeLimit(60); // uploads, posts and stories count together
   api.use('/media', mediaRouter(ctx, feedWrites));
   const community = feedRouters(ctx, feedWrites);

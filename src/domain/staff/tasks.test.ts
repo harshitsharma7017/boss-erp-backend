@@ -34,7 +34,8 @@ describe('canAssign', () => {
     expect(canAssign(admin, admin)).toBe('ok');
     expect(canAssign(admin, trainer)).toBe('ok');
     expect(canAssign(admin, { id: 'a2', role: 'admin' })).toBe('not_allowed');
-    expect(canAssign(admin, owner)).toBe('invalid');
+    expect(canAssign(admin, owner)).toBe('not_allowed');
+    expect(canAssign(admin, { id: 'm', role: 'member' })).toBe('invalid');
   });
   it('lets nobody else assign', () => {
     expect(canAssign(trainer, trainer)).toBe('not_allowed');
