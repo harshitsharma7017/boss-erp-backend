@@ -6,6 +6,7 @@ import {
   type InquiryListItem,
 } from '../../contract';
 import { dueState } from '../../domain/inquiries/rules';
+import { systemActorView } from '../../domain/inquiries/system-actors';
 import type { InquiryRow } from '../../models/inquiry';
 import { User } from '../../models/user';
 import { loadAuthors } from '../feed/dto';
@@ -26,6 +27,7 @@ export function inquiryListItem(row: InquiryRow, today: string): InquiryListItem
     phone: row.phone ?? null,
     email: row.email ?? null,
     source: row.source,
+    origin: row.origin ?? 'staff',
     campaign: row.campaign ?? null,
     goal: row.goal ?? null,
     preferredTime: row.preferredTime ?? null,
@@ -54,7 +56,12 @@ export async function inquiryDto(
     memberRef(row.userId),
   ]);
   const person = (id: Types.ObjectId) =>
-    people.get(String(id)) ?? { id: String(id), firstName: 'Former staff', role: 'admin' as const };
+    people.get(String(id)) ??
+    systemActorView(String(id)) ?? {
+      id: String(id),
+      firstName: 'Former staff',
+      role: 'admin' as const,
+    };
   return inquirySchema.parse({
     ...inquiryListItem(row, today),
     gender: row.gender ?? null,
@@ -63,6 +70,9 @@ export async function inquiryDto(
     lostReason: row.lostReason ?? null,
     lostNote: row.lostNote ?? null,
     createdBy: person(row.createdBy),
+    consent: row.consent
+      ? { version: row.consent.version, at: row.consent.at.toISOString() }
+      : null,
     followUps: [...row.followUps].reverse().map((f) => ({
       id: String(f._id),
       at: f.at.toISOString(),

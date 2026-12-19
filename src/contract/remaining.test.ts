@@ -149,3 +149,28 @@ describe('pass contract', () => {
     );
   });
 });
+
+describe('inquiry contract (website and AI call leads)', () => {
+  it('has the two new sources and the origins', () => {
+    expect(contract.INQUIRY_SOURCES.slice(-2)).toEqual(['website', 'ai_call']);
+    expect(contract.INQUIRY_ORIGINS).toEqual(['staff', 'website', 'ai_call']);
+  });
+
+  it('the lead report lists a count for every source, the new ones included', () => {
+    const month = contract.leadsMonthSchema.shape.bySource.shape;
+    expect(Object.keys(month)).toEqual([...contract.INQUIRY_SOURCES]);
+  });
+
+  it('a list item carries its origin, and the detail its consent', () => {
+    expect(contract.inquiryListItemSchema.shape.origin.options).toEqual([
+      'staff',
+      'website',
+      'ai_call',
+    ]);
+    expect(
+      contract.inquirySchema.shape.consent.safeParse({ version: 'site-enquiry-v1', at: 'x' })
+        .success,
+    ).toBe(true);
+    expect(contract.inquirySchema.shape.consent.safeParse(null).success).toBe(true);
+  });
+});

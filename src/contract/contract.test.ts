@@ -1120,7 +1120,7 @@ describe('phase D contract: Meta leads, sales and cost per lead', () => {
     followUpOn: '2026-12-20',
   };
 
-  it('adds meta_ads as a source, keeping the five existing ones in order', () => {
+  it('adds meta_ads as a source, keeping the five existing ones in order, then website and ai_call', () => {
     expect(fin.INQUIRY_SOURCES).toEqual([
       'walk_in',
       'phone',
@@ -1128,6 +1128,8 @@ describe('phase D contract: Meta leads, sales and cost per lead', () => {
       'social',
       'other',
       'meta_ads',
+      'website',
+      'ai_call',
     ]);
   });
 
@@ -1189,7 +1191,16 @@ describe('phase D contract: Meta leads, sales and cost per lead', () => {
   it('keeps a null cost per lead only with a reason', () => {
     const month = {
       month: '2026-12',
-      bySource: { walk_in: 0, phone: 0, referral: 0, social: 0, other: 0, meta_ads: 0 },
+      bySource: {
+        walk_in: 0,
+        phone: 0,
+        referral: 0,
+        social: 0,
+        other: 0,
+        meta_ads: 0,
+        website: 0,
+        ai_call: 0,
+      },
       totalLeads: 0,
       metaLeads: 0,
       metaEnrolled: 0,
