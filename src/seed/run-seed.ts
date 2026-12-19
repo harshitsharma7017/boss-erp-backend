@@ -16,6 +16,9 @@ import { Offer } from '../models/offer';
 import { Payment } from '../models/payment';
 import { Plan } from '../models/plan';
 import { Expense } from '../models/expense';
+import { KpiTarget } from '../models/kpi-target';
+import { StaffTarget } from '../models/staff-target';
+import { StaffTask } from '../models/staff-task';
 import { RenewalContact } from '../models/renewal-contact';
 import { RenewalReminder } from '../models/renewal-reminder';
 import { TrainerAssignment } from '../models/trainer-assignment';
@@ -122,6 +125,9 @@ export async function runSeed(
     RenewalReminder.syncIndexes(),
     RenewalContact.syncIndexes(),
     Expense.syncIndexes(),
+    KpiTarget.syncIndexes(),
+    StaffTarget.syncIndexes(),
+    StaffTask.syncIndexes(),
   ]);
   const passwordHash = await hashPassword(password); // one shared dev password for every user
   await User.insertMany(f.users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));
