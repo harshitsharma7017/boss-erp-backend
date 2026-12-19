@@ -129,3 +129,23 @@ describe('absences contract', () => {
     expect(contract.awayRowSchema.safeParse({ ...row, daysAway: 3 }).success).toBe(true);
   });
 });
+
+describe('pass contract', () => {
+  it('the scan request is a bounded string, and a deny result has no check-in', () => {
+    expect(contract.passScanRequestSchema.safeParse({ qr: 'BOSS4.x' }).success).toBe(true);
+    expect(contract.passScanRequestSchema.safeParse({ qr: '' }).success).toBe(false);
+    expect(contract.passScanRequestSchema.safeParse({ qr: 'x'.repeat(201) }).success).toBe(false);
+    const deny = {
+      entry: 'deny',
+      reason: 'no_active_membership',
+      member: { id: 'm', firstName: 'Kabir' },
+      membership: null,
+      checkIn: null,
+      alreadyCheckedIn: false,
+    };
+    expect(contract.passScanResultSchema.safeParse(deny).success).toBe(true);
+    expect(contract.passScanResultSchema.safeParse({ ...deny, reason: 'other' }).success).toBe(
+      false,
+    );
+  });
+});

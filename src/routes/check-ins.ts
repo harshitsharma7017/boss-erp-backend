@@ -30,6 +30,7 @@ const QR_ERRORS = {
   invalid: [400, 'That is not the check-in code', 'invalid_qr'],
   expired: [400, 'That code has expired. Scan the screen again.', 'qr_expired'],
   trainer_qr: [400, 'Scan the code on the front-desk screen', 'use_desk_qr'],
+  member_pass: [400, 'Scan the code on the front-desk screen', 'use_desk_qr'],
 } as const;
 
 /** Member check-in at the front desk, separate from trainer attendance. Mounted at /check-ins. */
