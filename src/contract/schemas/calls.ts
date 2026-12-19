@@ -83,6 +83,7 @@ export const callRowSchema = z.object({
   summary: z.string().nullable(),
   hasTranscript: z.boolean(),
 });
+export type CallRow = z.infer<typeof callRowSchema>;
 export const callsQuerySchema = z.object({
   view: z.enum(CALL_VIEWS).default('all'),
   cursor: z.string().max(100).optional(),

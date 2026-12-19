@@ -331,6 +331,11 @@ const ENDPOINTS: Endpoint[] = [
     allowed: ['owner', 'admin'],
     body: {},
   },
+  { method: 'get', path: '/api/admin/ai-calls', allowed: ['owner', 'admin'] },
+  { method: 'get', path: '/api/admin/ai-calls/status', allowed: ['owner', 'admin'] },
+  { method: 'get', path: '/api/admin/ai-calls/settings', allowed: ['owner', 'admin'] },
+  { method: 'patch', path: '/api/admin/ai-calls/settings', allowed: ['owner'], body: {} },
+  { method: 'get', path: `/api/admin/ai-calls/${ID}/transcript`, allowed: ['owner', 'admin'] },
 ];
 
 let app: Express;
