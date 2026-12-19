@@ -28,3 +28,4 @@ export * from './schemas/plan';
 export * from './schemas/levels';
 export * from './schemas/absences';
 export * from './schemas/public';
+export * from './schemas/calls';

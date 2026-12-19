@@ -78,5 +78,6 @@ export const AUDIT_ACTIONS = [
   'expense.void',
   'club_settings.update',
   'absence.contact',
+  'call_settings.update',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -210,3 +210,55 @@ describe('public enquiry contract', () => {
     );
   });
 });
+
+describe('AI calls contract', () => {
+  it('the settings update needs a field, refuses unknown keys, and wants closing after opening', () => {
+    const s = contract.updateCallSettingsSchema;
+    expect(s.safeParse({}).success).toBe(false);
+    expect(s.safeParse({ enabled: true }).success).toBe(true);
+    expect(s.safeParse({ handoff: 'front_desk' }).success).toBe(true);
+    expect(s.safeParse({ nope: 1 }).success).toBe(false);
+    expect(s.safeParse({ hoursFrom: '10:00', hoursTo: '09:30' }).success).toBe(false);
+    expect(s.safeParse({ hoursFrom: '09:00', hoursTo: '09:00' }).success).toBe(false);
+    expect(s.safeParse({ hoursFrom: '09:00', hoursTo: '09:30' }).success).toBe(true);
+    expect(s.safeParse({ hoursFrom: '09:15' }).success).toBe(false);
+    expect(s.safeParse({ languages: [] }).success).toBe(false);
+    expect(s.safeParse({ greeting: 'x'.repeat(301) }).success).toBe(false);
+  });
+
+  it('the default settings are off and valid', () => {
+    expect(contract.CALL_SETTINGS_DEFAULT.enabled).toBe(false);
+    expect(contract.callSettingsSchema.safeParse(contract.CALL_SETTINGS_DEFAULT).success).toBe(
+      true,
+    );
+    expect(contract.AUDIT_ACTIONS).toContain('call_settings.update');
+  });
+
+  it('the webhook event is strict and bounded', () => {
+    const ev = {
+      event: 'call.completed',
+      callId: 'abc-123',
+      startedAt: '2026-12-18T05:00:00Z',
+      endedAt: null,
+      durationSec: 60,
+      from: '+919000771031',
+      language: 'en',
+      classification: 'genuine',
+    };
+    const p = contract.callWebhookEventSchema;
+    expect(p.safeParse(ev).success).toBe(true);
+    expect(p.safeParse({ ...ev, extra: 1 }).success).toBe(false);
+    expect(p.safeParse({ ...ev, callId: 'has space' }).success).toBe(false);
+    expect(p.safeParse({ ...ev, event: 'call.started' }).success).toBe(false);
+    expect(p.safeParse({ ...ev, durationSec: 7201 }).success).toBe(false);
+    expect(p.safeParse({ ...ev, lead: { name: 'A', extra: 1 } }).success).toBe(false);
+    const lines = Array.from({ length: 201 }, () => ({ from: 'caller', text: 'x' }));
+    expect(p.safeParse({ ...ev, transcript: lines }).success).toBe(false);
+  });
+
+  it('a call row has a masked caller and no full number field', () => {
+    expect(Object.keys(contract.callRowSchema.shape)).not.toContain('from');
+    expect(Object.keys(contract.callRowSchema.shape)).not.toContain('phone');
+    expect(contract.callsQuerySchema.parse({}).view).toBe('all');
+  });
+});

@@ -129,3 +129,74 @@ describe('remaining-backend env: public site', () => {
     expect(() => loadEnv({ ...base, NODE_ENV: 'test', TRUST_PROXY: bad })).toThrow(/TRUST_PROXY/);
   });
 });
+
+describe('remaining-backend env: AI calls (RB-60)', () => {
+  const secret = 's'.repeat(32);
+
+  it('is off by default', () => {
+    const env = loadEnv({ ...base, NODE_ENV: 'test' });
+    expect(env.calls).toEqual({ provider: null, configured: false });
+  });
+
+  it('is configured with a known provider and a 32-character secret', () => {
+    const env = loadEnv({
+      ...base,
+      NODE_ENV: 'test',
+      CALLS_PROVIDER: 'generic',
+      CALLS_WEBHOOK_SECRET: secret,
+    });
+    expect(env.calls).toEqual({ provider: 'generic', configured: true });
+  });
+
+  it('treats empty values as unset', () => {
+    const env = loadEnv({
+      ...base,
+      NODE_ENV: 'test',
+      CALLS_PROVIDER: '',
+      CALLS_WEBHOOK_SECRET: '',
+    });
+    expect(env.calls.configured).toBe(false);
+  });
+
+  it('refuses a provider without a secret, and a secret without a provider', () => {
+    expect(() => loadEnv({ ...base, NODE_ENV: 'test', CALLS_PROVIDER: 'generic' })).toThrow(
+      /CALLS_PROVIDER/,
+    );
+    expect(() => loadEnv({ ...base, NODE_ENV: 'test', CALLS_WEBHOOK_SECRET: secret })).toThrow(
+      /CALLS_PROVIDER/,
+    );
+  });
+
+  it('refuses a secret under 32 characters, without echoing it', () => {
+    const short = 'shortsecret-shortsecret';
+    expect(() =>
+      loadEnv({
+        ...base,
+        NODE_ENV: 'test',
+        CALLS_PROVIDER: 'generic',
+        CALLS_WEBHOOK_SECRET: short,
+      }),
+    ).toThrow(/CALLS_WEBHOOK_SECRET must be at least 32/);
+    try {
+      loadEnv({
+        ...base,
+        NODE_ENV: 'test',
+        CALLS_PROVIDER: 'generic',
+        CALLS_WEBHOOK_SECRET: short,
+      });
+    } catch (e) {
+      expect(String(e)).not.toContain(short);
+    }
+  });
+
+  it('refuses an unknown provider', () => {
+    expect(() =>
+      loadEnv({
+        ...base,
+        NODE_ENV: 'test',
+        CALLS_PROVIDER: 'exotel',
+        CALLS_WEBHOOK_SECRET: secret,
+      }),
+    ).toThrow(/CALLS_PROVIDER/);
+  });
+});
