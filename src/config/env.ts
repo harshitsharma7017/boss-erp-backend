@@ -68,6 +68,21 @@ const envSchema = z
       .enum(['true', 'false'])
       .optional()
       .transform((v) => (v === undefined ? undefined : v === 'true')),
+    /**
+     * Comma-separated origins of the public website allowed to send enquiries (scheme + host + port,
+     * no path). Unset = the public enquiry endpoint is off (404).
+     */
+    PUBLIC_SITE_ORIGINS: z
+      .string()
+      .optional()
+      .transform((v) =>
+        (v ?? '')
+          .split(',')
+          .map((o) => o.trim().replace(/\/+$/, ''))
+          .filter(Boolean),
+      ),
+    /** How many reverse proxies sit in front of the API (Express `trust proxy` hop count). 0 = none. */
+    TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
     SCAN_LOCATION_ID: z
       .string()
       .min(1)
@@ -112,6 +127,23 @@ const envSchema = z
         message: 'Set GEMINI_API_KEY or DIET_AI_STUB, not both',
       });
     }
+    for (const o of env.PUBLIC_SITE_ORIGINS) {
+      let ok = false;
+      try {
+        const u = new URL(o);
+        ok = (u.protocol === 'https:' || u.protocol === 'http:') && u.origin === o;
+      } catch {
+        // not a URL
+      }
+      if (!ok) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PUBLIC_SITE_ORIGINS'],
+          message: 'PUBLIC_SITE_ORIGINS must list origins such as https://example.in, no path',
+        });
+        break;
+      }
+    }
     if (env.NODE_ENV === 'production' && env.SCAN_QR_SECRET === undefined) {
       ctx.addIssue({
         code: 'custom',
@@ -129,6 +161,7 @@ const envSchema = z
     mediaPublicBase: (env.MEDIA_PUBLIC_URL ?? '/media/u').replace(/\/+$/, ''),
     dietAi: (env.GEMINI_API_KEY ? 'gemini' : env.DIET_AI_STUB ? 'stub' : 'off') as
       'gemini' | 'stub' | 'off',
+    publicSiteOrigins: env.PUBLIC_SITE_ORIGINS,
     pushEnabled: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT),
   }));
 

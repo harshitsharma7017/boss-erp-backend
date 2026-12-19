@@ -40,6 +40,7 @@ import { healthRouter } from './routes/health';
 import { membersRouter } from './routes/members';
 import { notificationsRouter } from './routes/notifications';
 import { passRouter } from './routes/pass';
+import { publicRouter } from './routes/public';
 import { planRouter } from './routes/plan';
 import { pushRouter } from './routes/push';
 import { rbacProbeRouter } from './routes/rbac-probe';
@@ -90,6 +91,9 @@ export function createApp({
   app.disable('x-powered-by');
   app.use(pinoHttp({ logger }));
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.set('trust proxy', env.TRUST_PROXY);
+  // The public website form: its own CORS (no credentials) and 4 kB parser, no cookies or CSRF.
+  app.use('/api/public', publicRouter(ctx));
   // Cross-origin web app: only allowlisted origins get CORS headers (with credentials).
   app.use(
     cors({

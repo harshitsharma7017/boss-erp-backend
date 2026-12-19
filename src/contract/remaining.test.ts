@@ -174,3 +174,39 @@ describe('inquiry contract (website and AI call leads)', () => {
     expect(contract.inquirySchema.shape.consent.safeParse(null).success).toBe(true);
   });
 });
+
+describe('public enquiry contract', () => {
+  const ok = {
+    name: 'Asha',
+    mobile: '9000770001',
+    consent: true,
+    consentVersion: 'site-enquiry-v1',
+    formToken: 't',
+  };
+
+  it('accepts a minimal form and defaults the message to empty', () => {
+    const r = contract.publicEnquirySchema.parse(ok);
+    expect(r.message).toBe('');
+  });
+
+  it('reads blank goal and time as absent and refuses unknown keys', () => {
+    const r = contract.publicEnquirySchema.parse({ ...ok, goal: '', time: '' });
+    expect(r.goal).toBeUndefined();
+    expect(r.time).toBeUndefined();
+    expect(contract.publicEnquirySchema.safeParse({ ...ok, extra: 1 }).success).toBe(false);
+  });
+
+  it('only offers goals and times that exist on an inquiry', () => {
+    for (const g of contract.PUBLIC_ENQUIRY_GOALS) expect(contract.INQUIRY_GOALS).toContain(g);
+    for (const t of contract.PUBLIC_ENQUIRY_TIMES) expect(contract.INQUIRY_TIMES).toContain(t);
+  });
+
+  it('answers with one fixed shape', () => {
+    expect(contract.publicEnquiryAcceptedSchema.safeParse({ status: 'received' }).success).toBe(
+      true,
+    );
+    expect(contract.publicEnquiryAcceptedSchema.safeParse({ status: 'created' }).success).toBe(
+      false,
+    );
+  });
+});
