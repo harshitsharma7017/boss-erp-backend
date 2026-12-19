@@ -4,6 +4,7 @@ import { rosterEntryCodeSchema, isoDateSchema, segmentSchema } from './roster';
 import { requestTypeSchema } from './requests';
 import { RENEWAL_STAGES } from './finance';
 import { levelUpPayloadSchema } from './levels';
+import { absenceClientPayloadSchema, absenceMemberPayloadSchema } from './absences';
 
 export const shiftChangedPayloadSchema = z.object({
   cause: z.enum(['roster_edit', 'request', 'shift_type']),
@@ -99,6 +100,8 @@ export const notificationSchema = z.union([
     payload: renewalReminderPayloadSchema,
   }),
   z.object({ ...base, type: z.literal('level_up'), payload: levelUpPayloadSchema }),
+  z.object({ ...base, type: z.literal('absence_member'), payload: absenceMemberPayloadSchema }),
+  z.object({ ...base, type: z.literal('absence_client'), payload: absenceClientPayloadSchema }),
 ]);
 export type NotificationDto = z.infer<typeof notificationSchema>;
 

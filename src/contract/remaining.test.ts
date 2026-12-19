@@ -92,3 +92,40 @@ describe('levels contract', () => {
     expect(contract.XP_SOURCES).toHaveLength(6);
   });
 });
+
+describe('absences contract', () => {
+  it('has the two notification types, their payloads and the audit action', () => {
+    expect(contract.NOTIFICATION_EVENT_TYPES).toEqual(
+      expect.arrayContaining(['absence_member', 'absence_client']),
+    );
+    expect(contract.AUDIT_ACTIONS).toContain('absence.contact');
+    const member = { daysAway: 3, lastVisit: '2026-12-14' };
+    expect(contract.absenceMemberPayloadSchema.safeParse(member).success).toBe(true);
+    expect(
+      contract.absenceClientPayloadSchema.safeParse({
+        ...member,
+        memberId: 'x',
+        firstName: 'Kabir',
+      }).success,
+    ).toBe(true);
+    const base = { id: 'a', readAt: null, createdAt: '2026-12-18T00:00:00.000Z' };
+    expect(
+      contract.notificationSchema.safeParse({ ...base, type: 'absence_member', payload: member })
+        .success,
+    ).toBe(true);
+  });
+
+  it('an away row needs at least 3 days', () => {
+    const row = {
+      member: { id: 'm', firstName: 'Kabir' },
+      trainer: null,
+      lastVisit: null,
+      since: '2026-12-01',
+      daysAway: 2,
+      alert: { status: 'pending', at: null, toTrainer: false },
+      contacted: null,
+    };
+    expect(contract.awayRowSchema.safeParse(row).success).toBe(false);
+    expect(contract.awayRowSchema.safeParse({ ...row, daysAway: 3 }).success).toBe(true);
+  });
+});
