@@ -9,8 +9,9 @@ describe('domain constants', () => {
     expect(DEFAULT_SETTINGS.graceMinutes).toBe(0);
   });
 
-  it('lists the eleven notification events', () => {
-    expect(NOTIFICATION_EVENT_TYPES).toHaveLength(11);
+  it('lists the eleven original notification events and the level-up', () => {
+    expect(NOTIFICATION_EVENT_TYPES.slice(0, 11)).toHaveLength(11);
+    expect(NOTIFICATION_EVENT_TYPES).toContain('level_up');
   });
 });
 

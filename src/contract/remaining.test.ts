@@ -68,3 +68,27 @@ describe('plan contract', () => {
     expect(contract.PLAN_FOODS).toEqual(['veg', 'egg', 'nonveg']);
   });
 });
+
+describe('levels contract', () => {
+  it('level_up is a notification type with its own payload', () => {
+    expect(contract.NOTIFICATION_EVENT_TYPES).toContain('level_up');
+    expect(contract.levelUpPayloadSchema.safeParse({ level: 2 }).success).toBe(true);
+    expect(contract.levelUpPayloadSchema.safeParse({ level: 1 }).success).toBe(false);
+    const n = {
+      id: 'a',
+      readAt: null,
+      createdAt: '2026-12-18T00:00:00.000Z',
+      type: 'level_up',
+      payload: { level: 3 },
+    };
+    expect(contract.notificationSchema.safeParse(n).success).toBe(true);
+  });
+
+  it('a board entry has exactly rank, firstName, xp, level and you', () => {
+    expect(Object.keys(contract.boardEntrySchema.shape).sort()).toEqual(
+      ['firstName', 'level', 'rank', 'xp', 'you'].sort(),
+    );
+    expect(contract.LEADERBOARD_SIZE).toBe(10);
+    expect(contract.XP_SOURCES).toHaveLength(6);
+  });
+});
