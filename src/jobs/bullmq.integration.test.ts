@@ -88,4 +88,13 @@ describe.skipIf(!REDIS_URL)('BullMQ with a real Redis', () => {
     expect(sweep.tz).toBe('Asia/Kolkata');
     await q.close();
   });
+
+  it('registers the absence-sweep scheduler (hourly at :05, 09:00 to 20:00 IST)', async () => {
+    const q = new Queue(BUSINESS_QUEUE, { connection: createRedis(REDIS_URL!), prefix });
+    const schedulers = await q.getJobSchedulers();
+    const sweep = schedulers.find((s) => s.key === 'absence-sweep')!;
+    expect(sweep.pattern).toBe('5 9-20 * * *');
+    expect(sweep.tz).toBe('Asia/Kolkata');
+    await q.close();
+  });
 });

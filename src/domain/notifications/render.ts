@@ -1,4 +1,6 @@
 import type {
+  AbsenceClientPayload,
+  AbsenceMemberPayload,
   BookingPayload,
   BookingReminderPayload,
   BuddyInvitePayload,
@@ -148,6 +150,24 @@ export function renderPushText(type: string, payload: unknown): PushText {
     };
     const { title, body } = text[p.stage];
     return { title, body, url: '/member/membership', tag: `renewal-${p.membershipId}-${p.stage}` };
+  }
+  if (type === 'absence_member') {
+    const p = payload as AbsenceMemberPayload;
+    return {
+      title: 'We missed you',
+      body: `${p.daysAway} days since your last visit. See you today?`,
+      url: '/member/home',
+      tag: 'absence-member',
+    };
+  }
+  if (type === 'absence_client') {
+    const p = payload as AbsenceClientPayload;
+    return {
+      title: 'Client away',
+      body: `${p.firstName} has not checked in for ${p.daysAway} days`,
+      url: '/trainer',
+      tag: `absence-${p.memberId}`,
+    };
   }
   if (type === 'level_up') {
     const p = payload as LevelUpPayload;

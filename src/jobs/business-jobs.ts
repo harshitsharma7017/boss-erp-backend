@@ -1,6 +1,7 @@
 import type { Logger } from 'pino';
 import type { MessageChannel } from '../services/messaging/channel';
 import type { Notifier } from '../services/notifier';
+import { runAbsenceSweep } from './handlers/absence-sweep';
 import { runRenewalSweep } from './handlers/renewal-sweep';
 import { runXpSweep } from './handlers/xp-sweep';
 
@@ -32,6 +33,14 @@ export const BUSINESS_JOBS: Record<string, BusinessJob> = {
     async run(now, { notifier, channel, logger }) {
       const r = await runRenewalSweep(now, { notifier, channel, logger });
       if (r.sent + r.skipped + r.failed > 0) logger.info(r, 'renewal sweep');
+    },
+  },
+  // Hourly at :05 from 09:05 to 20:05 IST; the sweep itself also does nothing outside 09:00 to 20:59.
+  'absence-sweep': {
+    cron: { pattern: '5 9-20 * * *', tz: 'Asia/Kolkata' },
+    async run(now, { notifier, logger }) {
+      const r = await runAbsenceSweep(now, { notifier, logger });
+      if (r.sent + r.skipped + r.failed > 0) logger.info(r, 'absence sweep');
     },
   },
   // Daily at 09:15 IST, after the 03:30 badge sweep, so badges are counted and level-ups go out in hours.
