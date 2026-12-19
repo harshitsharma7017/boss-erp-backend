@@ -35,6 +35,7 @@ import { adminInquiriesRouter } from './routes/admin-inquiries';
 import { adminSafetyRouter } from './routes/admin-safety';
 import { blocksRouter } from './routes/blocks';
 import { buddyRouter } from './routes/buddy';
+import { callHooksRouter } from './routes/call-hooks';
 import { eventsRouter } from './routes/events';
 import { healthRouter } from './routes/health';
 import { membersRouter } from './routes/members';
@@ -94,6 +95,8 @@ export function createApp({
   app.set('trust proxy', env.TRUST_PROXY);
   // The public website form: its own CORS (no credentials) and 4 kB parser, no cookies or CSRF.
   app.use('/api/public', publicRouter(ctx));
+  // Signed call-provider webhooks: raw body for the signature, no CORS, cookies or CSRF.
+  app.use('/api/hooks/calls', callHooksRouter(ctx));
   // Cross-origin web app: only allowlisted origins get CORS headers (with credentials).
   app.use(
     cors({

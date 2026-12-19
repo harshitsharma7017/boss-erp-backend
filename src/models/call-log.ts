@@ -21,7 +21,8 @@ const callLogSchema = new Schema(
     startedAt: { type: Date, required: true },
     endedAt: { type: Date, default: null },
     durationSec: { type: Number, default: null },
-    callerTail: { type: String, required: true, match: /^\d{0,4}$/ },
+    /** Empty when the caller sent no digits (hidden number). */
+    callerTail: { type: String, default: '', match: /^\d{0,4}$/ },
     language: { type: String, enum: CALL_LANGS, default: null },
     outcome: { type: String, enum: CALL_OUTCOMES, required: true },
     summary: { type: String, default: null },
