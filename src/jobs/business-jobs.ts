@@ -2,6 +2,7 @@ import type { Logger } from 'pino';
 import type { MessageChannel } from '../services/messaging/channel';
 import type { Notifier } from '../services/notifier';
 import { runRenewalSweep } from './handlers/renewal-sweep';
+import { runXpSweep } from './handlers/xp-sweep';
 
 /** What a business job receives. Every job takes `now`, so tests control the clock. */
 export interface BusinessJobDeps {
@@ -31,6 +32,14 @@ export const BUSINESS_JOBS: Record<string, BusinessJob> = {
     async run(now, { notifier, channel, logger }) {
       const r = await runRenewalSweep(now, { notifier, channel, logger });
       if (r.sent + r.skipped + r.failed > 0) logger.info(r, 'renewal sweep');
+    },
+  },
+  // Daily at 09:15 IST, after the 03:30 badge sweep, so badges are counted and level-ups go out in hours.
+  'xp-sweep': {
+    cron: { pattern: '15 9 * * *', tz: 'Asia/Kolkata' },
+    async run(now, { notifier, logger }) {
+      const r = await runXpSweep(now, { notifier, logger });
+      if (r.members + r.failed > 0) logger.info(r, 'xp sweep');
     },
   },
 };

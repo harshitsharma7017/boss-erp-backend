@@ -5,6 +5,7 @@ import type {
   BuddyMatchPayload,
   CommentOnPostPayload,
   ContentModeratedPayload,
+  LevelUpPayload,
   RenewalReminderPayload,
   RequestDecisionPayload,
   ShiftChangedPayload,
@@ -147,6 +148,15 @@ export function renderPushText(type: string, payload: unknown): PushText {
     };
     const { title, body } = text[p.stage];
     return { title, body, url: '/member/membership', tag: `renewal-${p.membershipId}-${p.stage}` };
+  }
+  if (type === 'level_up') {
+    const p = payload as LevelUpPayload;
+    return {
+      title: 'Level up',
+      body: `You reached Level ${p.level}`,
+      url: '/member/levels',
+      tag: `level-${p.level}`,
+    };
   }
   return { title: 'BOSS Fitness', body: 'You have a new notification.', url: '/', tag: type };
 }
