@@ -5,6 +5,7 @@ import {
   receiptSchema,
   memberDashboardSchema,
   memberPreferencesSchema,
+  myLevelsSchema,
   updateMemberPreferencesSchema,
 } from '../contract';
 import type { AppContext } from '../context';
@@ -15,6 +16,7 @@ import { memberDashboard } from '../services/dashboard';
 import { writeLimit } from '../services/feed/write-limit';
 import { receiptFor } from '../services/finance/payments';
 import { myMembership, myPayments } from '../services/finance/self';
+import { levelsFor } from '../services/xp/levels';
 
 /** The signed-in member's own settings and Home data. Mounted at /members. */
 export function membersRouter({ env, clock }: AppContext): Router {
@@ -58,6 +60,11 @@ export function membersRouter({ env, clock }: AppContext): Router {
 
   router.get('/me/payments/:id/receipt', async (req, res) => {
     res.json(receiptSchema.parse(await receiptFor(String(req.params.id), req.user!.id)));
+  });
+
+  // Points, level and the leaderboards (own XP; other members appear as ranks and first names only).
+  router.get('/me/levels', async (req, res) => {
+    res.json(myLevelsSchema.parse(await levelsFor(req.user!.id, clock())));
   });
 
   return router;

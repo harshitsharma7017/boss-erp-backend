@@ -320,6 +320,7 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'get', path: '/api/members/me/plan', allowed: ['member'] },
   { method: 'put', path: '/api/members/me/plan', allowed: ['member'], body: {} },
   { method: 'delete', path: '/api/members/me/plan', allowed: ['member'] },
+  { method: 'get', path: '/api/members/me/levels', allowed: ['member'] },
 ];
 
 let app: Express;

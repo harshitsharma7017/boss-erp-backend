@@ -18,6 +18,7 @@ import { parseUpload } from './media';
 import { createMeal, deleteMeal, updateMeal, type MealDeps } from '../services/diet/meals';
 import { getGoals, giveConsent, saveGoals, withdrawConsent } from '../services/diet/settings';
 import { dietDay } from '../services/diet/summary';
+import { afterXp } from '../services/xp/refresh';
 
 /**
  * Members' private food diary: day view, meals, goals and the one-time photo consent.
@@ -27,6 +28,7 @@ import { dietDay } from '../services/diet/summary';
 export function dietRouter(ctx: AppContext): Router {
   const router = Router();
   const writes = writeLimit(30);
+  const xp = afterXp(ctx);
   router.use(requireAuth(ctx.env), requireRole('member'));
 
   const deps = (): MealDeps => ({
@@ -51,17 +53,20 @@ export function dietRouter(ctx: AppContext): Router {
   router.post('/meals', writes, async (req, res) => {
     const input = createMealSchema.parse(req.body);
     const { meal, created } = await createMeal(req.user!.id, input, deps());
+    await xp(req.user!.id);
     res.status(created ? 201 : 200).json(mealResponseSchema.parse({ meal }));
   });
 
   router.put('/meals/:id', writes, async (req, res) => {
     const input = updateMealSchema.parse(req.body);
     const meal = await updateMeal(req.user!.id, String(req.params.id), input, deps());
+    await xp(req.user!.id);
     res.json(mealResponseSchema.parse({ meal }));
   });
 
   router.delete('/meals/:id', writes, async (req, res) => {
     await deleteMeal(req.user!.id, String(req.params.id), deps());
+    await xp(req.user!.id);
     res.status(204).end();
   });
 

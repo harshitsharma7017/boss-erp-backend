@@ -24,6 +24,7 @@ import { requireAuth, requireRole } from '../middleware/auth';
 import { CheckIn } from '../models/check-in';
 import { recomputeStats, streakFor } from '../services/checkins/stats';
 import { loadAuthors } from '../services/feed/dto';
+import { afterXp } from '../services/xp/refresh';
 
 const QR_ERRORS = {
   invalid: [400, 'That is not the check-in code', 'invalid_qr'],
@@ -32,8 +33,10 @@ const QR_ERRORS = {
 } as const;
 
 /** Member check-in at the front desk, separate from trainer attendance. Mounted at /check-ins. */
-export function checkInsRouter({ env, clock }: AppContext): Router {
+export function checkInsRouter(ctx: AppContext): Router {
+  const { env, clock } = ctx;
   const router = Router();
+  const xp = afterXp(ctx);
   router.use(requireAuth(env));
 
   const scanLimit = rateLimit({
@@ -68,6 +71,7 @@ export function checkInsRouter({ env, clock }: AppContext): Router {
     } finally {
       await session.endSession();
     }
+    await xp(memberId);
     const row = (await CheckIn.findOne({ memberId, date, voidedAt: null }).lean())!;
     res.status(alreadyCheckedIn ? 200 : 201).json(
       checkInResultSchema.parse({
@@ -153,6 +157,7 @@ export function checkInsRouter({ env, clock }: AppContext): Router {
       await session.endSession();
     }
     const [checkIn] = await staffViews([(await CheckIn.findById(id).lean())!]);
+    await xp(checkIn!.member.id);
     res.json(z.object({ checkIn: staffCheckInSchema }).parse({ checkIn }));
   });
 

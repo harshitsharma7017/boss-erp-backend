@@ -158,3 +158,9 @@ export async function refreshXpAfter(memberId: string, now: Date, deps: XpDeps):
     );
   }
 }
+
+/** The one-line hook for a route: `await afterXp(ctx)(memberId)` after the change has committed. */
+export const afterXp =
+  (ctx: { clock: () => Date; notifier: Notifier; logger: Pick<Logger, 'error'> }) =>
+  (memberId: string): Promise<void> =>
+    refreshXpAfter(memberId, ctx.clock(), { notifier: ctx.notifier, logger: ctx.logger });
