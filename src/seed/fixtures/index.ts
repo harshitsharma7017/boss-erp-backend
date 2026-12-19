@@ -5,6 +5,7 @@ import { buildFinance } from './finance';
 import { buildInquiries } from './inquiries';
 import { buildMetaLeads } from './leads';
 import { buildMeals } from './diet';
+import { buildTeam } from './team';
 import {
   CHANNELS,
   buildComments,
@@ -45,6 +46,7 @@ export function buildFixtures(now: Date = new Date()) {
     // Meta ads leads, in the same collection as `inquiries` (kept apart so the original six are untouched).
     metaLeads: buildMetaLeads(now),
     finance: buildFinance(now),
+    team: buildTeam(now),
   };
 }
 export type Fixtures = ReturnType<typeof buildFixtures>;

@@ -540,3 +540,78 @@ describe('expense fixtures (X-04 phase C)', () => {
     }
   });
 });
+
+describe('team fixtures (X-04 phase E)', () => {
+  const seed = (iso: string) => buildFixtures(new Date(iso)).team;
+  const team = seed('2026-12-14T07:30:00Z'); // 13:00 IST on Monday 14 December
+
+  it("has a target for each of the seven KPIs, in the seed day's month", () => {
+    expect(team.kpiTargets.map((t) => t.kpi)).toEqual([
+      'revenue',
+      'new_members',
+      'renewal_rate',
+      'active_members',
+      'avg_daily_checkins',
+      'lead_conversion',
+      'collection_rate',
+    ]);
+    expect(new Set(team.kpiTargets.map((t) => t.month))).toEqual(new Set(['2026-12']));
+    expect(team.kpiTargets.find((t) => t.kpi === 'revenue')!.value).toBe(20000000);
+  });
+
+  it('gives Priya and Rahul the planned staff targets, with a custom one carrying progress', () => {
+    const rows = team.staffTargets.map((t) => [
+      String(t.staffId) === String(byKey('admin')._id) ? 'Priya' : 'Rahul',
+      t.metric,
+      t.target,
+      t.manualProgress,
+    ]);
+    expect(rows).toEqual([
+      ['Priya', 'memberships_sold', 10, 0],
+      ['Priya', 'collections', 15000000, 0],
+      ['Rahul', 'active_clients', 20, 0],
+      ['Rahul', 'custom', 5, 2],
+    ]);
+    expect(team.staffTargets.find((t) => t.metric === 'custom')).toMatchObject({
+      label: 'PT upsells',
+      labelKey: 'pt upsells',
+    });
+    for (const t of team.staffTargets) {
+      expect(t.labelKey === '' || t.metric === 'custom').toBe(true);
+    }
+  });
+
+  it('has five tasks across Plan, In progress and Done for Priya, Rahul and Neha, one overdue', () => {
+    expect(team.tasks).toHaveLength(5);
+    expect(new Set(team.tasks.map((t) => t.status))).toEqual(
+      new Set(['plan', 'in_progress', 'done']),
+    );
+    const assignees = new Set(team.tasks.map((t) => String(t.assigneeId)));
+    expect(assignees).toEqual(
+      new Set([byKey('admin')._id, byKey('trainerA')._id, byKey('trainerB')._id].map(String)),
+    );
+    const overdue = team.tasks.filter(
+      (t) => t.status !== 'done' && t.dueOn && t.dueOn < '2026-12-14',
+    );
+    expect(overdue).toHaveLength(1);
+    expect(team.tasks.filter((t) => t.status === 'done').every((t) => t.doneAt)).toBe(true);
+    expect(team.tasks.filter((t) => t.status !== 'done').every((t) => !t.doneAt)).toBe(true);
+    expect(new Set(team.tasks.map((t) => t.clientId)).size).toBe(5);
+  });
+
+  it('dates everything from the seed day, so a reseed next month moves with it', () => {
+    const later = seed('2027-02-20T07:30:00Z');
+    expect(new Set(later.kpiTargets.map((t) => t.month))).toEqual(new Set(['2027-02']));
+    expect(
+      later.tasks.filter((t) => t.status !== 'done' && t.dueOn && t.dueOn < '2027-02-20'),
+    ).toHaveLength(1);
+    // IST, not UTC: 23:30 UTC on 31 January is already February in India.
+    expect(new Set(seed('2027-01-31T23:30:00Z').staffTargets.map((t) => t.month))).toEqual(
+      new Set(['2027-02']),
+    );
+  });
+
+  it('holds no phone number or email', () => {
+    assertNoPhone(JSON.parse(JSON.stringify(team)));
+  });
+});

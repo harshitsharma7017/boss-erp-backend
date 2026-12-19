@@ -32,6 +32,7 @@ import {
   syncFinanceIndexes,
 } from './test/finance-helpers';
 import { seedCheckIns, syncCheckInIndexes } from './test/checkin-helpers';
+import { clearTeam, syncTeamIndexes } from './test/team-helpers';
 import {
   createComment,
   createPost,
@@ -312,6 +313,31 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'get', path: '/api/members/me/membership', allowed: ['member'] },
   { method: 'get', path: '/api/members/me/payments', allowed: ['member'] },
   { method: 'get', path: `/api/members/me/payments/${ID}/receipt`, allowed: ['member'] },
+  // KPI tiles and targets: the owner only. Staff targets: the owner. Tasks: owner and admin. My work: admin and trainer.
+  { method: 'get', path: '/api/admin/analytics/kpis', allowed: ['owner'] },
+  { method: 'get', path: '/api/admin/kpi-targets', allowed: ['owner'] },
+  { method: 'put', path: '/api/admin/kpi-targets', allowed: ['owner'], body: {} },
+  { method: 'get', path: '/api/admin/staff-targets', allowed: ['owner'] },
+  { method: 'put', path: '/api/admin/staff-targets', allowed: ['owner'], body: {} },
+  { method: 'delete', path: `/api/admin/staff-targets/${ID}`, allowed: ['owner'] },
+  { method: 'get', path: '/api/admin/tasks', allowed: ['owner', 'admin'] },
+  { method: 'post', path: '/api/admin/tasks', allowed: ['owner', 'admin'], body: {} },
+  { method: 'patch', path: `/api/admin/tasks/${ID}`, allowed: ['owner', 'admin'], body: {} },
+  { method: 'delete', path: `/api/admin/tasks/${ID}`, allowed: ['owner', 'admin'] },
+  { method: 'get', path: '/api/staff/me/work', allowed: ['admin', 'trainer'] },
+  { method: 'get', path: '/api/staff/me/tasks/open-count', allowed: ['admin', 'trainer'] },
+  {
+    method: 'post',
+    path: `/api/staff/me/tasks/${ID}/status`,
+    allowed: ['admin', 'trainer'],
+    body: {},
+  },
+  {
+    method: 'patch',
+    path: `/api/staff/me/targets/${ID}/progress`,
+    allowed: ['admin', 'trainer'],
+    body: {},
+  },
 ];
 
 let app: Express;
@@ -1615,6 +1641,147 @@ describe('FIN-X sales, offers and Meta leads: owner only, no leaks (phase D)', (
         Membership.deleteMany({}),
         Expense.deleteMany({}),
       ]);
+    }
+  });
+});
+
+describe('ANA-X KPI targets, staff targets and tasks: no leaks (phase E)', () => {
+  it('keeps targets, task text and custom labels out of every other response and the audit log', async () => {
+    await clearBuddy();
+    await seedChannels();
+    await syncFinanceIndexes();
+    await syncTeamIndexes();
+    await clearFinance();
+    await clearTeam();
+    await AuditLog.deleteMany({});
+    const fa = await feedApp({ clock: () => FIN_NOW });
+    try {
+      const { agent: kabir } = await eligibleMember(fa.app, 'Kabir');
+      const staffUsers = {
+        owner: await createUser('owner'),
+        admin: await createUser('admin'),
+        trainer: await createUser('trainer'),
+      };
+      const owner = await loginAs(fa.app, 'owner');
+      const admin = await loginAs(fa.app, 'admin');
+      const trainer = await loginAs(fa.app, 'trainer');
+
+      const KPI_TARGET = 87654321; // paise
+      const LABEL = 'Quillgoal custom label';
+      const TITLE = 'Quilltask title';
+      const NOTE = 'Quilltask note text';
+      const kpi = await send(owner, 'put', '/api/admin/kpi-targets', {
+        month: FIN_TODAY.slice(0, 7),
+        targets: { revenue: KPI_TARGET },
+      });
+      expect(kpi.status).toBe(200);
+      const target = await send(owner, 'put', '/api/admin/staff-targets', {
+        staffId: String(staffUsers.trainer._id),
+        month: FIN_TODAY.slice(0, 7),
+        metric: 'custom',
+        label: LABEL,
+        target: 777,
+      });
+      expect(target.status).toBe(200);
+      const task = await send(owner, 'post', '/api/admin/tasks', {
+        clientId: randomUUID(),
+        title: TITLE,
+        note: NOTE,
+        assigneeId: String(staffUsers.trainer._id),
+      });
+      expect(task.status).toBe(201);
+      await send(owner, 'patch', `/api/admin/tasks/${task.body.task.id}`, { status: 'done' });
+
+      // Sanity: the people who may see these do, so the sweeps below are not vacuous.
+      const ownerView = JSON.stringify([
+        (await owner.get('/api/admin/kpi-targets')).body,
+        (await owner.get('/api/admin/staff-targets')).body,
+        (await owner.get('/api/admin/tasks')).body,
+        (await owner.get('/api/admin/analytics/kpis')).body,
+      ]);
+      for (const m of [String(KPI_TARGET), LABEL, TITLE, NOTE]) expect(ownerView).toContain(m);
+      const trainerWork = await trainer.get('/api/staff/me/work');
+      expect(JSON.stringify(trainerWork.body)).toContain(TITLE);
+
+      // No phone, email or other personal data in any of them.
+      for (const [label, res] of [
+        ['kpis', await owner.get('/api/admin/analytics/kpis')],
+        ['kpi-targets', await owner.get('/api/admin/kpi-targets')],
+        ['staff-targets', await owner.get('/api/admin/staff-targets')],
+        ['tasks', await admin.get('/api/admin/tasks')],
+        ['work', trainerWork],
+        ['open-count', await trainer.get('/api/staff/me/tasks/open-count')],
+        ['create task', task],
+      ] as const) {
+        assertNoPersonalData(res.body, { path: `GET ${label}` });
+      }
+
+      // Everyone who may not is refused, and the refusal says nothing.
+      const leaks = [String(KPI_TARGET), LABEL, TITLE, NOTE];
+      const scan = (label: string, text: string) => {
+        for (const m of leaks) expect(text, `${label} leaks ${m}`).not.toContain(m);
+      };
+      for (const agent of [admin, trainer, kabir]) {
+        for (const path of [
+          '/api/admin/analytics/kpis',
+          '/api/admin/kpi-targets',
+          '/api/admin/staff-targets',
+        ]) {
+          const res = await agent.get(path);
+          expect(res.status, path).toBe(403);
+          scan(`refused GET ${path}`, res.text);
+        }
+      }
+      for (const agent of [trainer, kabir]) {
+        const res = await agent.get('/api/admin/tasks');
+        expect(res.status).toBe(403);
+        scan('refused GET /admin/tasks', res.text);
+      }
+      for (const agent of [owner, kabir]) {
+        const res = await agent.get('/api/staff/me/work');
+        expect(res.status).toBe(403);
+        scan('refused GET /staff/me/work', res.text);
+      }
+      // The admin's own work view holds none of the trainer's target or task.
+      scan('admin GET /staff/me/work', (await admin.get('/api/staff/me/work')).text);
+
+      // Every other GET, as every role that may call it, and the member-facing screens.
+      const teamPath = /\/admin\/(analytics\/kpis|kpi-targets|staff-targets|tasks)|\/staff\//;
+      const agentsByRole: Record<TestRole, Agent> = { owner, admin, trainer, member: kabir };
+      for (const e of ENDPOINTS.filter((x) => x.method === 'get' && !teamPath.test(x.path))) {
+        for (const role of e.allowed) {
+          scan(`${role} GET ${e.path}`, (await agentsByRole[role].get(e.path)).text);
+        }
+      }
+      for (const path of [
+        '/api/feed',
+        '/api/notifications',
+        '/api/buddy/top-match',
+        '/api/events',
+        '/api/members/me/dashboard',
+      ]) {
+        scan(`member GET ${path}`, (await kabir.get(path)).text);
+      }
+      // Trainers' client lists carry no task or target either.
+      scan('trainer GET /trainer/clients', (await trainer.get('/api/trainer/clients')).text);
+
+      // Audit rows hold ids, the month, the metric, KPI names and field names: never a value or text.
+      const rows = await AuditLog.find({
+        action: { $in: ['kpi_target.update', 'staff_target.set', 'task.create', 'task.update'] },
+      }).lean();
+      expect(rows.map((r) => r.action).sort()).toEqual([
+        'kpi_target.update',
+        'staff_target.set',
+        'task.create',
+        'task.update',
+      ]);
+      const text = JSON.stringify(rows);
+      scan('audit rows', text);
+      expect(text).not.toMatch(/@|phone/i);
+      expect(hasPhoneLike(text)).toBe(false);
+    } finally {
+      await fa.cleanup();
+      await clearTeam();
     }
   });
 });

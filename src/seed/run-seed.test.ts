@@ -72,6 +72,9 @@ describe('runSeed', () => {
     expect(await db.collection('memberships').countDocuments()).toBe(7);
     expect(await db.collection('payments').countDocuments()).toBe(13);
     expect(await db.collection('expenses').countDocuments()).toBe(19);
+    expect(await db.collection('kpi_targets').countDocuments()).toBe(7);
+    expect(await db.collection('staff_targets').countDocuments()).toBe(4);
+    expect(await db.collection('staff_tasks').countDocuments()).toBe(5);
     expect(await db.collection('postLikes').countDocuments()).toBeGreaterThan(100);
     expect(await User.findOne({ role: 'owner' })).toMatchObject({ firstName: 'Boss' });
   }, 120_000); // two full seeds through the image pipeline; slow when the suite runs in parallel
@@ -421,5 +424,56 @@ describe('runSeed finance report (X-04 phase C)', () => {
     expect((await admin.get('/api/admin/analytics/finance?from=2026-07&to=2026-12')).status).toBe(
       403,
     );
+  }, 120_000);
+});
+
+describe('runSeed KPI targets and team work (X-04 phase E)', () => {
+  it('shows the owner seven KPI tiles with targets, and staff their own targets and tasks', async () => {
+    const now = new Date('2026-12-14T07:30:00Z'); // 13:00 IST, day 14 of 31
+    await runSeed(store, now, 'Seed-Password-1');
+    const app = createApp({ env: testEnv(), clock: () => now });
+    const as = async (email: string) => {
+      const agent = request.agent(app);
+      expect((await login(agent, email, 'Seed-Password-1')).status).toBe(200);
+      return agent;
+    };
+    const owner = await as('owner@boss.local');
+
+    const kpis = (await owner.get('/api/admin/analytics/kpis')).body;
+    expect(kpis.month).toBe('2026-12');
+    expect(kpis.tiles).toHaveLength(7);
+    expect(kpis.tiles.every((t: { target: number | null }) => t.target !== null)).toBe(true);
+    const tile = (k: string) => kpis.tiles.find((t: { kpi: string }) => t.kpi === k);
+    expect(tile('revenue')).toMatchObject({ actual: 550000, target: 20000000, status: 'behind' });
+    expect(tile('active_members').actual).toBeGreaterThan(0);
+    expect((await owner.get('/api/admin/kpi-targets')).body.targets.revenue).toBe(20000000);
+
+    const targets = (await owner.get('/api/admin/staff-targets')).body.targets;
+    expect(targets).toHaveLength(4);
+    expect((await owner.get('/api/admin/tasks')).body.tasks).toHaveLength(5);
+
+    const rahul = await as('rahul@boss.local');
+    const work = (await rahul.get('/api/staff/me/work')).body;
+    expect(work.targets.map((t: { metric: string }) => t.metric).sort()).toEqual([
+      'active_clients',
+      'custom',
+    ]);
+    expect(work.targets.find((t: { metric: string }) => t.metric === 'custom').actual).toBe(2);
+    expect(
+      work.targets.find((t: { metric: string }) => t.metric === 'active_clients').actual,
+    ).toBeGreaterThan(0);
+    expect(work.tasks).toHaveLength(1);
+    expect((await rahul.get('/api/staff/me/tasks/open-count')).body.count).toBe(1);
+
+    const priya = await as('admin@boss.local');
+    const mine = (await priya.get('/api/staff/me/work')).body;
+    expect(mine.targets.map((t: { metric: string }) => t.metric).sort()).toEqual([
+      'collections',
+      'memberships_sold',
+    ]);
+    expect(mine.tasks).toHaveLength(3);
+    expect(mine.tasks.filter((t: { overdue: boolean }) => t.overdue)).toHaveLength(1);
+    expect((await priya.get('/api/staff/me/tasks/open-count')).body.count).toBe(2);
+    expect((await priya.get('/api/admin/analytics/kpis')).status).toBe(403);
   }, 120_000);
 });

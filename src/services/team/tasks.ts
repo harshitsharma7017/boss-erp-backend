@@ -149,7 +149,7 @@ export async function updateTask(actor: Actor, id: string, input: UpdateTask, no
   const updated = (await StaffTask.findByIdAndUpdate(
     row._id,
     { $set: set },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean()) as StaffTaskRow;
   await audit({
     actorId: actor.id,
@@ -185,7 +185,7 @@ export async function moveOwnTask(actor: Actor, id: string, status: TaskStatus, 
   return (await StaffTask.findByIdAndUpdate(
     row._id,
     { $set: { status, doneAt: doneAtFor(status, now, row.doneAt ?? null) } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean()) as StaffTaskRow;
 }
 

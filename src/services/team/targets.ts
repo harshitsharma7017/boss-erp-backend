@@ -209,7 +209,7 @@ export async function putStaffTarget(actor: Actor, input: PutStaffTarget, now: D
         $set: { target: input.target, label },
         $setOnInsert: { createdBy: actor.id, manualProgress: 0 },
       },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     ).lean() as Promise<StaffTargetRow>;
   let row: StaffTargetRow;
   try {
@@ -262,7 +262,7 @@ export async function setCustomProgress(
   const updated = (await StaffTarget.findByIdAndUpdate(
     oid,
     { $set: { manualProgress } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean()) as StaffTargetRow;
   return (await targetDtos([updated], now))[0]!;
 }

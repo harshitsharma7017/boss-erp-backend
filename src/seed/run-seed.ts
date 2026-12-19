@@ -232,6 +232,9 @@ export async function runSeed(
   await Notification.insertMany(f.finance.notifications);
   await RenewalReminder.insertMany(f.finance.renewalReminders);
   await Expense.insertMany(f.finance.expenses);
+  await KpiTarget.insertMany(f.team.kpiTargets);
+  await StaffTarget.insertMany(f.team.staffTargets);
+  await StaffTask.insertMany(f.team.tasks);
   await CheckIn.insertMany(f.checkIns);
   await recomputeAllStats();
   // Reports carry the snapshot POST /reports takes; reported photos are held as evidence.
