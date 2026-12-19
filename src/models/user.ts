@@ -55,6 +55,9 @@ const userSchema = new Schema(
       default: null,
     },
     status: { type: String, enum: USER_STATUSES, default: 'active', required: true },
+    // Member entry pass: a random 16-character value, no personal data, created on the first pass fetch.
+    // Absent until then (the unique index is sparse). Never selected by default.
+    passRef: { type: String, unique: true, sparse: true, select: false },
     // Water: the member's daily goal in ml. Null means the default (3,000).
     waterGoalMl: { type: Number, default: null },
   },

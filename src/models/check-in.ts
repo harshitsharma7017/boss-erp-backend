@@ -1,5 +1,7 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 
+export const CHECK_IN_SOURCES = ['desk', 'pass'] as const;
+
 /** A member's front-desk check-in: at most one live row per member and IST day. Never deleted; staff void it. */
 const checkInSchema = new Schema(
   {
@@ -9,6 +11,10 @@ const checkInSchema = new Schema(
     at: { type: Date, required: true },
     voidedAt: { type: Date, default: null },
     voidedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    // How it was recorded: the member scanned the desk code, or staff scanned the member's pass.
+    source: { type: String, enum: CHECK_IN_SOURCES, default: 'desk', required: true },
+    // The staff member who scanned a pass (null for a desk check-in).
+    recordedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     createdAt: { type: Date, default: Date.now, required: true },
   },
   { collection: 'check_ins', versionKey: false },
