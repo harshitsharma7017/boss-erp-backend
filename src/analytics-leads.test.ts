@@ -155,6 +155,8 @@ describe('GET /admin/analytics/leads: months (ANA-09)', () => {
       social: 0,
       other: 0,
       meta_ads: 6,
+      website: 0,
+      ai_call: 0,
     });
     expect(Object.keys(r.months[1]!.bySource)).toEqual([...INQUIRY_SOURCES]);
     expect(r.totals).toEqual({

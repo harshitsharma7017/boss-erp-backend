@@ -25,6 +25,9 @@ import { errorHandler, notFoundHandler } from './middleware/error';
 import { attendanceRouter } from './routes/attendance';
 import { authRouter } from './routes/auth';
 import { checkInsRouter } from './routes/check-ins';
+import { adminAbsencesRouter } from './routes/admin-absences';
+import { adminAiCallsRouter } from './routes/admin-ai-calls';
+import { adminClubRouter } from './routes/admin-club';
 import { adminCommunityRouter } from './routes/admin-community';
 import { adminAnalyticsRouter } from './routes/admin-analytics';
 import { adminEventsRouter } from './routes/admin-events';
@@ -36,10 +39,14 @@ import { staffWorkRouter } from './routes/staff-work';
 import { adminSafetyRouter } from './routes/admin-safety';
 import { blocksRouter } from './routes/blocks';
 import { buddyRouter } from './routes/buddy';
+import { callHooksRouter } from './routes/call-hooks';
 import { eventsRouter } from './routes/events';
 import { healthRouter } from './routes/health';
 import { membersRouter } from './routes/members';
 import { notificationsRouter } from './routes/notifications';
+import { passRouter } from './routes/pass';
+import { publicRouter } from './routes/public';
+import { planRouter } from './routes/plan';
 import { pushRouter } from './routes/push';
 import { rbacProbeRouter } from './routes/rbac-probe';
 import { requestsRouter } from './routes/requests';
@@ -49,6 +56,7 @@ import { shiftTypesRouter } from './routes/shift-types';
 import { reportsRouter } from './routes/reports';
 import { trainerClientsRouter } from './routes/trainer-clients';
 import { usersRouter } from './routes/users';
+import { waterRouter } from './routes/water';
 
 export interface AppDeps {
   env: Env;
@@ -88,6 +96,11 @@ export function createApp({
   app.disable('x-powered-by');
   app.use(pinoHttp({ logger }));
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  app.set('trust proxy', env.TRUST_PROXY);
+  // The public website form: its own CORS (no credentials) and 4 kB parser, no cookies or CSRF.
+  app.use('/api/public', publicRouter(ctx));
+  // Signed call-provider webhooks: raw body for the signature, no CORS, cookies or CSRF.
+  app.use('/api/hooks/calls', callHooksRouter(ctx));
   // Cross-origin web app: only allowlisted origins get CORS headers (with credentials).
   app.use(
     cors({
@@ -116,6 +129,10 @@ export function createApp({
   api.use('/attendance', attendanceRouter(ctx));
   api.use('/check-ins', checkInsRouter(ctx));
   api.use('/events', eventsRouter(ctx));
+  // Own water log; before /members, whose router answers every other /members/me path.
+  api.use('/members/me/water', waterRouter(ctx));
+  api.use('/members/me/plan', planRouter(ctx));
+  api.use('/members/me/pass', passRouter(ctx));
   api.use('/members', membersRouter(ctx));
   api.use('/trainer', trainerClientsRouter(ctx));
   api.use('/diet', dietRouter(ctx));
@@ -134,6 +151,9 @@ export function createApp({
   api.use('/admin', adminKpisRouter(ctx));
   api.use('/admin', adminTeamRouter(ctx));
   api.use('/staff', staffWorkRouter(ctx));
+  api.use('/admin', adminClubRouter(ctx));
+  api.use('/admin', adminAbsencesRouter(ctx));
+  api.use('/admin', adminAiCallsRouter(ctx));
   const feedWrites = writeLimit(60); // uploads, posts and stories count together
   api.use('/media', mediaRouter(ctx, feedWrites));
   const community = feedRouters(ctx, feedWrites);

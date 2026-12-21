@@ -22,3 +22,12 @@ export * from './schemas/finance';
 export * from './schemas/analytics';
 export * from './schemas/kpis';
 export * from './schemas/team';
+
+// remaining-backend
+export * from './schemas/club';
+export * from './schemas/water';
+export * from './schemas/plan';
+export * from './schemas/levels';
+export * from './schemas/absences';
+export * from './schemas/public';
+export * from './schemas/calls';

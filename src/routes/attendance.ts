@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import QRCode from 'qrcode';
 import {
   attendanceBoardSchema,
+  deskQrSchema,
   gymQrSchema,
   myAttendanceSchema,
   scanRequestSchema,
@@ -15,11 +16,18 @@ import type { AppContext } from '../context';
 import { classifyScan, istInstant } from '../domain/attendance';
 import { todayIst } from '../domain/roster-rules';
 import { HttpError } from '../lib/http-error';
-import { makeQrPayload, verifyQrPayload } from '../lib/qr';
+import {
+  DESK_QR_REFRESH_SECONDS,
+  makeQrPayload,
+  makeStaffQr,
+  verifyQrPayload,
+  verifyStaffQr,
+} from '../lib/qr';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { Attendance } from '../models/attendance';
 import { RosterEntry } from '../models/roster-entry';
 import { User } from '../models/user';
+import { loadClubSettings } from '../services/club-settings';
 import { plainSegments } from '../services/roster-week';
 import { loadSettings } from './settings';
 
@@ -62,6 +70,29 @@ const recordView = (r: AttendanceDoc): AttendanceSegment => ({
 
 export function attendanceRouter({ env, clock }: AppContext): Router {
   const router = Router();
+
+  /**
+   * The static wall code (BOSS1) and the rotating kiosk code (BOSS3) are each accepted according to the
+   * owner's `staffQrMode`: static = BOSS1 only, both (default) = either, rotating = BOSS3 only.
+   */
+  async function checkStaffQr(qr: string, now: Date): Promise<void> {
+    const { staffQrMode } = await loadClubSettings();
+    if (verifyQrPayload(env.SCAN_QR_SECRET, env.SCAN_LOCATION_ID, qr)) {
+      if (staffQrMode === 'rotating') {
+        throw new HttpError(400, 'Scan the code on the front-desk screen', 'static_qr_retired');
+      }
+      return;
+    }
+    const rotating = verifyStaffQr(env.SCAN_QR_SECRET, env.SCAN_LOCATION_ID, qr, now);
+    if (staffQrMode !== 'static') {
+      if (rotating.ok) return;
+      if (rotating.reason === 'expired') {
+        throw new HttpError(400, 'That code has expired. Scan the screen again.', 'qr_expired');
+      }
+    }
+    throw new HttpError(400, 'That is not the gym QR code', 'invalid_qr');
+  }
+
   router.use(requireAuth(env));
 
   const scanLimit = rateLimit({
@@ -75,10 +106,8 @@ export function attendanceRouter({ env, clock }: AppContext): Router {
 
   router.post('/scan', requireRole('trainer'), scanLimit, async (req, res) => {
     const { qr } = scanRequestSchema.parse(req.body);
-    if (!verifyQrPayload(env.SCAN_QR_SECRET, env.SCAN_LOCATION_ID, qr)) {
-      throw new HttpError(400, 'That is not the gym QR code', 'invalid_qr');
-    }
     const now = clock();
+    await checkStaffQr(qr, now);
     const date = todayIst(now);
     const trainerId = req.user!.id;
     const entry = await RosterEntry.findOne({ trainerId, date });
@@ -135,6 +164,25 @@ export function attendanceRouter({ env, clock }: AppContext): Router {
         date,
         shiftCode: entry?.shiftCode ?? null,
         segments: segmentViews(entry, records, now),
+      }),
+    );
+  });
+
+  // The rotating trainer code for the front-desk screen (owner or admin session, like the member kiosk).
+  router.get('/display-qr', requireRole('owner', 'admin'), async (_req, res) => {
+    const { payload, expiresAt } = makeStaffQr(env.SCAN_QR_SECRET, env.SCAN_LOCATION_ID, clock());
+    const svg = await QRCode.toString(payload, {
+      type: 'svg',
+      margin: 2,
+      errorCorrectionLevel: 'M',
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(
+      deskQrSchema.parse({
+        payload,
+        svg,
+        expiresAt: expiresAt.toISOString(),
+        refreshAfterSeconds: DESK_QR_REFRESH_SECONDS,
       }),
     );
   });

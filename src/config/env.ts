@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CALL_PROVIDERS } from '../contract/schemas/calls';
 
 const optionalString = () =>
   z
@@ -68,6 +69,28 @@ const envSchema = z
       .enum(['true', 'false'])
       .optional()
       .transform((v) => (v === undefined ? undefined : v === 'true')),
+    /**
+     * Comma-separated origins of the public website allowed to send enquiries (scheme + host + port,
+     * no path). Unset = the public enquiry endpoint is off (404).
+     */
+    PUBLIC_SITE_ORIGINS: z
+      .string()
+      .optional()
+      .transform((v) =>
+        (v ?? '')
+          .split(',')
+          .map((o) => o.trim().replace(/\/+$/, ''))
+          .filter(Boolean),
+      ),
+    /** How many reverse proxies sit in front of the API (Express `trust proxy` hop count). 0 = none. */
+    TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+    /** The AI-receptionist call provider adapter. Unset = the call webhook is off (404). */
+    CALLS_PROVIDER: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.enum(CALL_PROVIDERS).optional(),
+    ),
+    /** Shared secret that signs the call webhook. At least 32 characters; never logged. */
+    CALLS_WEBHOOK_SECRET: optionalString(),
     SCAN_LOCATION_ID: z
       .string()
       .min(1)
@@ -112,6 +135,37 @@ const envSchema = z
         message: 'Set GEMINI_API_KEY or DIET_AI_STUB, not both',
       });
     }
+    if (Boolean(env.CALLS_PROVIDER) !== Boolean(env.CALLS_WEBHOOK_SECRET)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CALLS_PROVIDER'],
+        message: 'CALLS_PROVIDER and CALLS_WEBHOOK_SECRET must be set together',
+      });
+    }
+    if (env.CALLS_WEBHOOK_SECRET !== undefined && env.CALLS_WEBHOOK_SECRET.length < 32) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CALLS_WEBHOOK_SECRET'],
+        message: 'CALLS_WEBHOOK_SECRET must be at least 32 characters',
+      });
+    }
+    for (const o of env.PUBLIC_SITE_ORIGINS) {
+      let ok = false;
+      try {
+        const u = new URL(o);
+        ok = (u.protocol === 'https:' || u.protocol === 'http:') && u.origin === o;
+      } catch {
+        // not a URL
+      }
+      if (!ok) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['PUBLIC_SITE_ORIGINS'],
+          message: 'PUBLIC_SITE_ORIGINS must list origins such as https://example.in, no path',
+        });
+        break;
+      }
+    }
     if (env.NODE_ENV === 'production' && env.SCAN_QR_SECRET === undefined) {
       ctx.addIssue({
         code: 'custom',
@@ -129,6 +183,11 @@ const envSchema = z
     mediaPublicBase: (env.MEDIA_PUBLIC_URL ?? '/media/u').replace(/\/+$/, ''),
     dietAi: (env.GEMINI_API_KEY ? 'gemini' : env.DIET_AI_STUB ? 'stub' : 'off') as
       'gemini' | 'stub' | 'off',
+    publicSiteOrigins: env.PUBLIC_SITE_ORIGINS,
+    calls: {
+      provider: env.CALLS_PROVIDER ?? null,
+      configured: Boolean(env.CALLS_PROVIDER && env.CALLS_WEBHOOK_SECRET),
+    },
     pushEnabled: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT),
   }));
 

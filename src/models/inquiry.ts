@@ -8,6 +8,7 @@ import {
   INQUIRY_LOST_REASONS,
   INQUIRY_NAME_MAX,
   INQUIRY_NOTES_MAX,
+  INQUIRY_ORIGINS,
   INQUIRY_SOURCES,
   INQUIRY_STATUSES,
   INQUIRY_TIMES,
@@ -39,6 +40,16 @@ const inquirySchema = new Schema(
     gender: { type: String, enum: INQUIRY_GENDERS, default: null },
     dateOfBirth: { type: Date, default: null },
     source: { type: String, enum: INQUIRY_SOURCES, required: true },
+    // Who created it. Staff rows (and every row before the website form existed) read as `staff`.
+    origin: { type: String, enum: INQUIRY_ORIGINS, default: 'staff', required: true },
+    // The website form's consent: version and time only (no IP). Null for every other origin.
+    consent: {
+      type: new Schema(
+        { version: { type: String, required: true }, at: { type: Date, required: true } },
+        { _id: false },
+      ),
+      default: null,
+    },
     // Meta ads only: the campaign as written, and its normalised key (matches the expenses' campaign).
     campaign: { type: String, default: null, maxlength: INQUIRY_CAMPAIGN_MAX },
     campaignKey: { type: String, default: null, maxlength: INQUIRY_CAMPAIGN_MAX },

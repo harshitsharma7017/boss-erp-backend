@@ -21,6 +21,7 @@ import { todayIst } from '../../domain/roster-rules';
 import { campaignKeyOf } from '../../domain/leads/campaign';
 import { audit } from '../../lib/audit';
 import { HttpError } from '../../lib/http-error';
+import { CallLog } from '../../models/call-log';
 import { Inquiry, type InquiryRow } from '../../models/inquiry';
 import { User } from '../../models/user';
 import { bumpLeadStat, moveLeadStat, statKeyOf } from '../leads/lead-stats';
@@ -392,6 +393,12 @@ export async function deleteInquiry(
     const res = await Inquiry.deleteOne({ _id: before._id }, { session: s });
     if (res.deletedCount === 0) throw inquiryNotFound();
     await suppress(suppressionDigests(suppressionKey, before), now, s);
+    // Erasure reaches the AI call log too: the name, the summary and the link go with the inquiry.
+    await CallLog.updateMany(
+      { inquiryId: before._id },
+      { $set: { lead: null, inquiryId: null, summary: null } },
+      { session: s },
+    );
     await audit(
       {
         actorId: staffId,

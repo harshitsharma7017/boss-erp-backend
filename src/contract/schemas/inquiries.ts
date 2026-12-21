@@ -13,7 +13,11 @@ export const INQUIRY_SOURCES = [
   'social',
   'other',
   'meta_ads',
+  'website',
+  'ai_call',
 ] as const;
+/** Who created the inquiry: front-desk staff, the public website form, or the AI receptionist. */
+export const INQUIRY_ORIGINS = ['staff', 'website', 'ai_call'] as const;
 export const INQUIRY_GOALS = [
   'fat_loss',
   'muscle_gain',
@@ -37,6 +41,7 @@ export const INQUIRY_GENDERS = ['male', 'female', 'other'] as const;
 
 export type InquiryStatus = (typeof INQUIRY_STATUSES)[number];
 export type InquirySource = (typeof INQUIRY_SOURCES)[number];
+export type InquiryOrigin = (typeof INQUIRY_ORIGINS)[number];
 export type InquiryGoal = (typeof INQUIRY_GOALS)[number];
 export type InquiryTime = (typeof INQUIRY_TIMES)[number];
 export type InquiryLostReason = (typeof INQUIRY_LOST_REASONS)[number];
@@ -66,6 +71,8 @@ export const inquiryListItemSchema = z.object({
   phone: z.string().nullable(),
   email: z.string().nullable(),
   source: z.enum(INQUIRY_SOURCES),
+  /** Staff-entered, or created by the website form or the AI receptionist (their creator is then a system name). */
+  origin: z.enum(INQUIRY_ORIGINS),
   /** `meta_ads` inquiries only; null for every other source. */
   campaign: z.string().nullable(),
   goal: z.enum(INQUIRY_GOALS).nullable(),
@@ -95,6 +102,8 @@ export const inquirySchema = inquiryListItemSchema.extend({
   lostReason: z.enum(INQUIRY_LOST_REASONS).nullable(),
   lostNote: z.string().nullable(),
   createdBy: publicUserSchema,
+  /** The consent the person gave on the website form (version and time, no IP); null for other origins. */
+  consent: z.object({ version: z.string(), at: z.string() }).nullable(),
   /** Newest first. */
   followUps: z.array(inquiryFollowUpSchema),
   /** The enrolled or linked member. */

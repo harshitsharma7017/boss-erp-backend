@@ -91,3 +91,112 @@ describe('diet env', () => {
     ).toThrow(/DIET_AI_STUB/);
   });
 });
+
+describe('remaining-backend env: public site', () => {
+  it('is off by default, with no proxy hops', () => {
+    const env = loadEnv({ ...base, NODE_ENV: 'test' });
+    expect(env.publicSiteOrigins).toEqual([]);
+    expect(env.TRUST_PROXY).toBe(0);
+  });
+
+  it('reads a comma-separated origin list and trims trailing slashes', () => {
+    const env = loadEnv({
+      ...base,
+      NODE_ENV: 'test',
+      PUBLIC_SITE_ORIGINS: 'https://a.example/, http://localhost:5174 ',
+      TRUST_PROXY: '2',
+    });
+    expect(env.publicSiteOrigins).toEqual(['https://a.example', 'http://localhost:5174']);
+    expect(env.TRUST_PROXY).toBe(2);
+  });
+
+  it('treats an empty value as off', () => {
+    expect(
+      loadEnv({ ...base, NODE_ENV: 'test', PUBLIC_SITE_ORIGINS: '' }).publicSiteOrigins,
+    ).toEqual([]);
+  });
+
+  it.each(['example.in', 'https://a.example/path', 'ftp://a.example'])(
+    'rejects %s as an origin',
+    (bad) => {
+      expect(() => loadEnv({ ...base, NODE_ENV: 'test', PUBLIC_SITE_ORIGINS: bad })).toThrow(
+        /PUBLIC_SITE_ORIGINS/,
+      );
+    },
+  );
+
+  it.each(['-1', '11', 'x', '1.5'])('rejects TRUST_PROXY=%s', (bad) => {
+    expect(() => loadEnv({ ...base, NODE_ENV: 'test', TRUST_PROXY: bad })).toThrow(/TRUST_PROXY/);
+  });
+});
+
+describe('remaining-backend env: AI calls (RB-60)', () => {
+  const secret = 's'.repeat(32);
+
+  it('is off by default', () => {
+    const env = loadEnv({ ...base, NODE_ENV: 'test' });
+    expect(env.calls).toEqual({ provider: null, configured: false });
+  });
+
+  it('is configured with a known provider and a 32-character secret', () => {
+    const env = loadEnv({
+      ...base,
+      NODE_ENV: 'test',
+      CALLS_PROVIDER: 'generic',
+      CALLS_WEBHOOK_SECRET: secret,
+    });
+    expect(env.calls).toEqual({ provider: 'generic', configured: true });
+  });
+
+  it('treats empty values as unset', () => {
+    const env = loadEnv({
+      ...base,
+      NODE_ENV: 'test',
+      CALLS_PROVIDER: '',
+      CALLS_WEBHOOK_SECRET: '',
+    });
+    expect(env.calls.configured).toBe(false);
+  });
+
+  it('refuses a provider without a secret, and a secret without a provider', () => {
+    expect(() => loadEnv({ ...base, NODE_ENV: 'test', CALLS_PROVIDER: 'generic' })).toThrow(
+      /CALLS_PROVIDER/,
+    );
+    expect(() => loadEnv({ ...base, NODE_ENV: 'test', CALLS_WEBHOOK_SECRET: secret })).toThrow(
+      /CALLS_PROVIDER/,
+    );
+  });
+
+  it('refuses a secret under 32 characters, without echoing it', () => {
+    const short = 'shortsecret-shortsecret';
+    expect(() =>
+      loadEnv({
+        ...base,
+        NODE_ENV: 'test',
+        CALLS_PROVIDER: 'generic',
+        CALLS_WEBHOOK_SECRET: short,
+      }),
+    ).toThrow(/CALLS_WEBHOOK_SECRET must be at least 32/);
+    try {
+      loadEnv({
+        ...base,
+        NODE_ENV: 'test',
+        CALLS_PROVIDER: 'generic',
+        CALLS_WEBHOOK_SECRET: short,
+      });
+    } catch (e) {
+      expect(String(e)).not.toContain(short);
+    }
+  });
+
+  it('refuses an unknown provider', () => {
+    expect(() =>
+      loadEnv({
+        ...base,
+        NODE_ENV: 'test',
+        CALLS_PROVIDER: 'exotel',
+        CALLS_WEBHOOK_SECRET: secret,
+      }),
+    ).toThrow(/CALLS_PROVIDER/);
+  });
+});

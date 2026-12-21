@@ -11,5 +11,8 @@ export const NOTIFICATION_EVENT_TYPES = [
   'comment_on_post',
   'content_moderated',
   'renewal_reminder',
+  'level_up',
+  'absence_member',
+  'absence_client',
 ] as const;
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];

@@ -7,7 +7,7 @@ import { runBuddySweep } from './handlers/buddy-sweep';
 import { runMediaSweep } from './handlers/media-sweep';
 import { createMediaStore } from '../services/media/factory';
 import { runMissedSweep } from './handlers/missed-sweep';
-import { runRenewalSweep } from './handlers/renewal-sweep';
+import { BUSINESS_JOBS, RENEWAL_SWEEP_CRON, runBusinessJob } from './business-jobs';
 import { createMessageChannel } from '../services/messaging/factory';
 import { Notifier } from '../services/notifier';
 import { BullJobQueue, NOTIFICATIONS_QUEUE, createRedis } from './queue';
@@ -16,8 +16,7 @@ export const ATTENDANCE_QUEUE = 'attendance';
 export const BUDDY_QUEUE = 'buddy';
 export const FEED_QUEUE = 'feed';
 export const BUSINESS_QUEUE = 'business';
-/** Hourly from 09:00 to 20:00 IST, so a sweep after downtime catches up inside the reminder hours. */
-export const RENEWAL_SWEEP_CRON = { pattern: '0 9-20 * * *', tz: 'Asia/Kolkata' } as const;
+export { RENEWAL_SWEEP_CRON };
 export const MEDIA_SWEEP_EVERY_MS = 900_000;
 export const SWEEP_EVERY_MS = 300_000;
 export const BUDDY_SWEEP_EVERY_MS = 60_000;
@@ -94,9 +93,8 @@ export async function startWorkers(
   const messageChannel = createMessageChannel();
   const business = new Worker(
     BUSINESS_QUEUE,
-    async () => {
-      const r = await runRenewalSweep(new Date(), { notifier, channel: messageChannel, logger });
-      if (r.sent + r.skipped + r.failed > 0) logger.info(r, 'renewal sweep');
+    async (job: Job) => {
+      await runBusinessJob(job.name, new Date(), { notifier, channel: messageChannel, logger });
     },
     { connection, concurrency: 1, ...prefix },
   );
@@ -123,10 +121,9 @@ export async function startWorkers(
     { name: 'media-sweep', data: {} },
   );
   const businessScheduler = new Queue(BUSINESS_QUEUE, { connection, ...prefix });
-  await businessScheduler.upsertJobScheduler('renewal-sweep', RENEWAL_SWEEP_CRON, {
-    name: 'renewal-sweep',
-    data: {},
-  });
+  for (const [name, { cron }] of Object.entries(BUSINESS_JOBS)) {
+    await businessScheduler.upsertJobScheduler(name, cron, { name, data: {} });
+  }
   logger.info(
     'workers started (notifications, attendance, buddy, feed, business; sweeps every 5 min, 60 s and 15 min, renewals hourly 09:00 to 20:00 IST)',
   );

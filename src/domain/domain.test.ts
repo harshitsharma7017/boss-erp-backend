@@ -9,8 +9,11 @@ describe('domain constants', () => {
     expect(DEFAULT_SETTINGS.graceMinutes).toBe(0);
   });
 
-  it('lists the eleven notification events', () => {
-    expect(NOTIFICATION_EVENT_TYPES).toHaveLength(11);
+  it('lists the eleven original notification events, the level-up and the absence alerts', () => {
+    expect(NOTIFICATION_EVENT_TYPES.slice(0, 11)).toHaveLength(11);
+    expect(NOTIFICATION_EVENT_TYPES).toEqual(
+      expect.arrayContaining(['level_up', 'absence_member', 'absence_client']),
+    );
   });
 });
 
