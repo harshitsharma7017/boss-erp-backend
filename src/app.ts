@@ -10,6 +10,8 @@ import { markPushSkipped } from './jobs/handlers/push';
 import { NoopJobQueue, type JobQueue } from './jobs/queue';
 import { createNutritionAi } from './services/diet/ai/factory';
 import type { NutritionAi } from './services/diet/ai/types';
+import { createInsightsAi } from './services/progress/ai/factory';
+import type { InsightsAi } from './services/progress/ai/types';
 import { Notifier } from './services/notifier';
 import { LocalDiskMediaStore } from './services/media/local-store';
 import { createMediaStore } from './services/media/factory';
@@ -46,6 +48,7 @@ import { membersRouter } from './routes/members';
 import { notificationsRouter } from './routes/notifications';
 import { passRouter } from './routes/pass';
 import { publicRouter } from './routes/public';
+import { adminMeasurementsRouter, progressRouter } from './routes/progress';
 import { planRouter } from './routes/plan';
 import { pushRouter } from './routes/push';
 import { rbacProbeRouter } from './routes/rbac-probe';
@@ -69,6 +72,8 @@ export interface AppDeps {
   store?: MediaStore;
   /** Photo meal estimates. Injected in code only; defaults from the environment (tests inject a fake). */
   nutritionAi?: NutritionAi;
+  /** Progress insights. Injected in code only; defaults from the environment (tests inject a fake). */
+  insightsAi?: InsightsAi;
   /** Real lead imports allowed per staff member per hour (default 10). Injected in code only, for tests. */
   importsPerHour?: number;
 }
@@ -80,6 +85,7 @@ export function createApp({
   clock = () => new Date(),
   store = createMediaStore(env),
   nutritionAi = createNutritionAi(env, logger),
+  insightsAi = createInsightsAi(env, logger),
   importsPerHour,
 }: AppDeps): Express {
   const ctx: AppContext = {
@@ -90,6 +96,7 @@ export function createApp({
     clock,
     store,
     nutritionAi,
+    insightsAi,
     importsPerHour,
   };
   const app = express();
@@ -133,6 +140,8 @@ export function createApp({
   api.use('/members/me/water', waterRouter(ctx));
   api.use('/members/me/plan', planRouter(ctx));
   api.use('/members/me/pass', passRouter(ctx));
+  // Own progress, measurements, badges and insights; each route is guarded, so others fall through.
+  api.use('/members/me', progressRouter(ctx));
   api.use('/members', membersRouter(ctx));
   api.use('/trainer', trainerClientsRouter(ctx));
   api.use('/diet', dietRouter(ctx));
@@ -154,6 +163,7 @@ export function createApp({
   api.use('/admin', adminClubRouter(ctx));
   api.use('/admin', adminAbsencesRouter(ctx));
   api.use('/admin', adminAiCallsRouter(ctx));
+  api.use('/admin', adminMeasurementsRouter(ctx));
   const feedWrites = writeLimit(60); // uploads, posts and stories count together
   api.use('/media', mediaRouter(ctx, feedWrites));
   const community = feedRouters(ctx, feedWrites);

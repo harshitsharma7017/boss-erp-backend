@@ -85,5 +85,8 @@ export const AUDIT_ACTIONS = [
   'club_settings.update',
   'absence.contact',
   'call_settings.update',
+  'measurement.staff_create',
+  'progress.ai_consent',
+  'progress.ai_consent_withdraw',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

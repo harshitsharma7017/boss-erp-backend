@@ -14,5 +14,6 @@ export const NOTIFICATION_EVENT_TYPES = [
   'level_up',
   'absence_member',
   'absence_client',
+  'badge_earned',
 ] as const;
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];

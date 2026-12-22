@@ -54,6 +54,14 @@ const userSchema = new Schema(
       ),
       default: null,
     },
+    /** One-time consent for AI progress insights (`progress-ai-v1`); null until given or after withdrawal. */
+    progressAiConsent: {
+      type: new Schema(
+        { version: { type: String, required: true }, at: { type: Date, required: true } },
+        { _id: false },
+      ),
+      default: null,
+    },
     status: { type: String, enum: USER_STATUSES, default: 'active', required: true },
     // Member entry pass: a random 16-character value, no personal data, created on the first pass fetch.
     // Absent until then (the unique index is sparse). Never selected by default.

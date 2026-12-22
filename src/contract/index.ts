@@ -31,3 +31,4 @@ export * from './schemas/levels';
 export * from './schemas/absences';
 export * from './schemas/public';
 export * from './schemas/calls';
+export * from './schemas/progress';

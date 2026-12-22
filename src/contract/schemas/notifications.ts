@@ -5,6 +5,7 @@ import { requestTypeSchema } from './requests';
 import { RENEWAL_STAGES } from './finance';
 import { levelUpPayloadSchema } from './levels';
 import { absenceClientPayloadSchema, absenceMemberPayloadSchema } from './absences';
+import { BADGE_IDS } from './progress';
 
 export const shiftChangedPayloadSchema = z.object({
   cause: z.enum(['roster_edit', 'request', 'shift_type']),
@@ -65,6 +66,9 @@ export const renewalReminderPayloadSchema = z.object({
   planName: z.string(),
 });
 export type RenewalReminderPayload = z.infer<typeof renewalReminderPayloadSchema>;
+/** The badge id only: the name and the rule are the app's text. */
+export const badgeEarnedPayloadSchema = z.object({ badgeId: z.enum(BADGE_IDS) });
+export type BadgeEarnedPayload = z.infer<typeof badgeEarnedPayloadSchema>;
 
 export type BookingPayload = z.infer<typeof bookingPayloadSchema>;
 export type BookingReminderPayload = z.infer<typeof bookingReminderPayloadSchema>;
@@ -102,6 +106,7 @@ export const notificationSchema = z.union([
   z.object({ ...base, type: z.literal('level_up'), payload: levelUpPayloadSchema }),
   z.object({ ...base, type: z.literal('absence_member'), payload: absenceMemberPayloadSchema }),
   z.object({ ...base, type: z.literal('absence_client'), payload: absenceClientPayloadSchema }),
+  z.object({ ...base, type: z.literal('badge_earned'), payload: badgeEarnedPayloadSchema }),
 ]);
 export type NotificationDto = z.infer<typeof notificationSchema>;
 
