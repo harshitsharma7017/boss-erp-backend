@@ -10,6 +10,7 @@ import { Report } from '../models/report';
 import { PostLike } from '../models/post-like';
 import { Story } from '../models/story';
 import { User } from '../models/user';
+import { hasPhoneLike } from '../test/assert-no-phone';
 import { login } from '../test/auth-helpers';
 import { closeTestDb, connectTestDb, testEnv } from '../test/helpers';
 import { LocalDiskMediaStore } from '../services/media/local-store';
@@ -424,6 +425,85 @@ describe('runSeed finance report (X-04 phase C)', () => {
     expect((await admin.get('/api/admin/analytics/finance?from=2026-07&to=2026-12')).status).toBe(
       403,
     );
+  }, 120_000);
+
+  it('seeds water, club and call settings, call logs, XP and absence alerts (RB-93)', async () => {
+    const now = new Date('2026-12-18T04:30:00Z'); // 10:00 IST: inside the notification hours
+    await runSeed(store, now, 'Seed-Password-1');
+    const db = mongoose.connection.db!;
+
+    const aarav = (await User.findOne({ firstName: 'Aarav' }).lean())!;
+    expect(aarav.waterGoalMl).toBe(3000);
+    const water = await db
+      .collection('water_logs')
+      .find({ memberId: aarav._id })
+      .sort({ date: 1 })
+      .toArray();
+    expect(water.map((w) => [w.date, w.ml])).toEqual([
+      ['2026-12-11', 2250],
+      ['2026-12-12', 3000],
+      ['2026-12-13', 1750],
+      ['2026-12-14', 2500],
+      ['2026-12-15', 3000],
+      ['2026-12-16', 2000],
+      ['2026-12-17', 2750],
+    ]);
+
+    expect(
+      await db
+        .collection('club_settings')
+        .findOne(
+          {},
+          { projection: { _id: 0, key: 1, leaderboardNames: 1, staffQrMode: 1, memberPass: 1 } },
+        ),
+    ).toEqual({
+      key: 'default',
+      leaderboardNames: true,
+      staffQrMode: 'both',
+      memberPass: true,
+    });
+    expect(await db.collection('call_settings').countDocuments({ enabled: false })).toBe(1);
+    expect(await db.collection('call_settings').countDocuments({ enabled: true })).toBe(0);
+
+    const calls = await db.collection('call_logs').find({}).sort({ providerCallId: 1 }).toArray();
+    expect(calls.map((c) => [c.outcome, c.callerTail])).toEqual([
+      ['not_lead', '0412'],
+      ['voicemail', '2290'],
+      ['existing_member', '7755'],
+    ]);
+    expect(String(calls[2]!.memberId)).toBe(
+      String((await User.findOne({ firstName: 'Kabir' }))!._id),
+    );
+    expect(hasPhoneLike(JSON.stringify(calls))).toBe(false); // last four digits only
+    expect(await db.collection('inquiries').countDocuments()).toBe(10); // no call lead is seeded
+    expect(
+      await db.collection('inquiries').countDocuments({ origin: { $in: ['website', 'ai_call'] } }),
+    ).toBe(0);
+
+    const members = await User.countDocuments({ role: 'member' });
+    expect(await db.collection('xp_stats').countDocuments()).toBe(members);
+    expect(await db.collection('xp_events').countDocuments()).toBeGreaterThan(0);
+    expect(await Notification.countDocuments({ type: 'level_up' })).toBe(0);
+    expect(await db.collection('absences').countDocuments()).toBeGreaterThan(0);
+    expect(await Notification.countDocuments({ type: 'absence_member' })).toBeGreaterThan(0);
+
+    const app = createApp({ env: testEnv(), clock: () => now });
+    const aaravAgent = request.agent(app);
+    expect((await login(aaravAgent, 'aarav@boss.local', 'Seed-Password-1')).status).toBe(200);
+    const mine = await aaravAgent.get('/api/members/me/water');
+    expect(mine.status).toBe(200);
+    expect(mine.body.goalMl).toBe(3000);
+    expect(mine.body.days).toHaveLength(7);
+    const levels = await aaravAgent.get('/api/members/me/levels');
+    expect(levels.status).toBe(200);
+    expect(levels.body.xp).toBeGreaterThan(0);
+    const owner = request.agent(app);
+    expect((await login(owner, 'owner@boss.local', 'Seed-Password-1')).status).toBe(200);
+    expect((await owner.get('/api/admin/ai-calls')).body.calls).toHaveLength(3);
+    expect((await owner.get('/api/admin/ai-calls/status')).body).toMatchObject({
+      enabled: false,
+      live: false,
+    });
   }, 120_000);
 });
 
