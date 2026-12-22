@@ -1,6 +1,6 @@
 import type request from 'supertest';
 import { Types } from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
 import { myLevelsSchema } from './contract';
 import { makeDeskQr } from './lib/qr';
@@ -21,6 +21,10 @@ import { RecordingJobQueue } from './test/recording-queue';
 import { send } from './test/roster-helpers';
 import { mealBody, seedMeals } from './test/diet-helpers';
 import { XP_NOW, XP_TODAY, ledger, statsOf, syncXpIndexes } from './test/xp-helpers';
+
+// XP from check-ins and meals is checked on its own here; badges (and their +50 XP) have their own
+// tests in badges.test.ts, so the badge hook is a no-op in this file.
+vi.mock('./services/progress/badges', () => ({ afterBadges: () => async () => undefined }));
 
 type Agent = ReturnType<typeof request.agent>;
 const env = testEnv();

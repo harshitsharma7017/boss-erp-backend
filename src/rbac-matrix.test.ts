@@ -362,6 +362,22 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'get', path: '/api/admin/ai-calls/settings', allowed: ['owner', 'admin'] },
   { method: 'patch', path: '/api/admin/ai-calls/settings', allowed: ['owner'], body: {} },
   { method: 'get', path: `/api/admin/ai-calls/${ID}/transcript`, allowed: ['owner', 'admin'] },
+  // Member progress (task 6): the member's own; owner and admin enter measurements at the desk.
+  { method: 'get', path: '/api/members/me/progress', allowed: ['member'] },
+  { method: 'post', path: '/api/members/me/measurements', allowed: ['member'], body: {} },
+  { method: 'delete', path: `/api/members/me/measurements/${ID}`, allowed: ['member'] },
+  { method: 'get', path: '/api/members/me/badges', allowed: ['member'] },
+  { method: 'post', path: '/api/members/me/progress/consent', allowed: ['member'], body: {} },
+  { method: 'delete', path: '/api/members/me/progress/consent', allowed: ['member'] },
+  { method: 'get', path: '/api/members/me/progress/insights?lang=en', allowed: ['member'] },
+  { method: 'post', path: '/api/members/me/progress/insights', allowed: ['member'], body: {} },
+  { method: 'get', path: `/api/admin/members/${ID}/measurements`, allowed: ['owner', 'admin'] },
+  {
+    method: 'post',
+    path: `/api/admin/members/${ID}/measurements`,
+    allowed: ['owner', 'admin'],
+    body: {},
+  },
 ];
 
 let app: Express;

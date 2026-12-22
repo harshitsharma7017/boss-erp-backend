@@ -1,6 +1,8 @@
 import type {
   AbsenceClientPayload,
   AbsenceMemberPayload,
+  BadgeEarnedPayload,
+  BadgeId,
   BookingPayload,
   BookingReminderPayload,
   BuddyInvitePayload,
@@ -14,6 +16,20 @@ import type {
 } from '../../contract';
 
 import { formatSlot12h } from '../buddy/slots';
+
+/** Push text names for the badges; the app shows its own translated names. */
+const BADGE_NAMES: Record<BadgeId, string> = {
+  first_visit: 'First visit',
+  visits_10: '10 visits',
+  visits_50: '50 visits',
+  hundred: '100 check-ins',
+  streak21: '21-day streak',
+  early: 'Early bird',
+  diet_week: 'Diet week',
+  protein: 'Protein pro',
+  tracker_4w: '4-week tracker',
+  down_2kg: '2 kg down',
+};
 
 export interface PushText {
   title: string;
@@ -176,6 +192,15 @@ export function renderPushText(type: string, payload: unknown): PushText {
       body: `You reached Level ${p.level}`,
       url: '/member/levels',
       tag: `level-${p.level}`,
+    };
+  }
+  if (type === 'badge_earned') {
+    const p = payload as BadgeEarnedPayload;
+    return {
+      title: 'New badge',
+      body: `You earned ${BADGE_NAMES[p.badgeId] ?? 'a badge'}`,
+      url: '/member/progress',
+      tag: `badge-${p.badgeId}`,
     };
   }
   return { title: 'BOSS Fitness', body: 'You have a new notification.', url: '/', tag: type };

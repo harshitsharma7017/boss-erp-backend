@@ -16,6 +16,7 @@
     "worker": "tsx watch --env-file-if-exists=.env src/worker.ts",
     "start:worker": "node --env-file-if-exists=.env dist/worker.js",
     "job:absence-sweep": "tsx --env-file-if-exists=.env scripts/absence-sweep.ts",
+    "job:badge-sweep": "tsx --env-file-if-exists=.env scripts/badge-sweep.ts",
     "job:buddy-sweep": "tsx --env-file-if-exists=.env scripts/buddy-sweep.ts",
     "job:checkin-stats": "tsx --env-file-if-exists=.env scripts/checkin-stats.ts",
     "job:lead-stats": "tsx --env-file-if-exists=.env scripts/lead-stats.ts",

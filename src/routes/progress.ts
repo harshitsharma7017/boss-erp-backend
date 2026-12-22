@@ -15,6 +15,8 @@ import {
 import type { AppContext } from '../context';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { writeLimit } from '../services/feed/write-limit';
+import { afterBadges } from '../services/progress/badges';
+import { afterXp } from '../services/xp/refresh';
 import {
   addMeasurement,
   assertMember,
@@ -39,6 +41,8 @@ export function progressRouter(ctx: AppContext): Router {
   const writes = writeLimit(30);
   // The model runs at most once per day per language; repeats are served from the stored set.
   const aiWrites = writeLimit(30);
+  const badges = afterBadges(ctx);
+  const xp = afterXp(ctx);
 
   router.get('/progress', ...member, async (req, res) => {
     res.json(progressSchema.parse(await getProgress(req.user!.id, ctx.clock(), ctx.insightsAi)));
@@ -50,11 +54,14 @@ export function progressRouter(ctx: AppContext): Router {
       id: req.user!.id,
       staff: false,
     });
+    await badges(req.user!.id);
+    await xp(req.user!.id);
     res.status(201).json(measurementResponseSchema.parse({ measurement }));
   });
 
   router.delete('/measurements/:id', ...member, writes, async (req, res) => {
     await deleteMeasurement(req.user!.id, String(req.params.id));
+    await xp(req.user!.id);
     res.status(204).end();
   });
 
@@ -91,6 +98,8 @@ export function progressRouter(ctx: AppContext): Router {
 export function adminMeasurementsRouter(ctx: AppContext): Router {
   const router = Router();
   const staff = [requireAuth(ctx.env), requireRole('owner', 'admin')];
+  const badges = afterBadges(ctx);
+  const xp = afterXp(ctx);
 
   router.get('/members/:id/measurements', ...staff, async (req, res) => {
     const measurements = await memberMeasurements(String(req.params.id), ctx.clock());
@@ -105,6 +114,8 @@ export function adminMeasurementsRouter(ctx: AppContext): Router {
       id: req.user!.id,
       staff: true,
     });
+    await badges(memberId);
+    await xp(memberId);
     res.status(201).json(measurementResponseSchema.parse({ measurement }));
   });
 

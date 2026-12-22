@@ -28,6 +28,7 @@ import { scanPass } from '../services/checkins/pass';
 import { recomputeStats, streakFor } from '../services/checkins/stats';
 import { loadClubSettings } from '../services/club-settings';
 import { loadAuthors } from '../services/feed/dto';
+import { afterBadges } from '../services/progress/badges';
 import { afterXp } from '../services/xp/refresh';
 
 const QR_ERRORS = {
@@ -41,6 +42,7 @@ const QR_ERRORS = {
 export function checkInsRouter(ctx: AppContext): Router {
   const { env, clock } = ctx;
   const router = Router();
+  const badges = afterBadges(ctx);
   const xp = afterXp(ctx);
   router.use(requireAuth(env));
 
@@ -76,6 +78,7 @@ export function checkInsRouter(ctx: AppContext): Router {
     } finally {
       await session.endSession();
     }
+    await badges(memberId);
     await xp(memberId);
     const row = (await CheckIn.findOne({ memberId, date, voidedAt: null }).lean())!;
     res.status(alreadyCheckedIn ? 200 : 201).json(
@@ -115,7 +118,10 @@ export function checkInsRouter(ctx: AppContext): Router {
       throw new HttpError(409, 'The member pass is switched off', 'pass_disabled');
     }
     const { result, created } = await scanPass(check.passRef, req.user!.id, now);
-    if (result.entry === 'allow') await xp(result.member.id);
+    if (result.entry === 'allow') {
+      await badges(result.member.id);
+      await xp(result.member.id);
+    }
     res.status(created ? 201 : 200).json(passScanResultSchema.parse(result));
   });
 
@@ -194,6 +200,7 @@ export function checkInsRouter(ctx: AppContext): Router {
       await session.endSession();
     }
     const [checkIn] = await staffViews([(await CheckIn.findById(id).lean())!]);
+    await badges(checkIn!.member.id);
     await xp(checkIn!.member.id);
     res.json(z.object({ checkIn: staffCheckInSchema }).parse({ checkIn }));
   });

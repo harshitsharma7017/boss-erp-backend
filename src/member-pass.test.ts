@@ -1,7 +1,7 @@
 import { Writable } from 'node:stream';
 import { pino } from 'pino';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app';
 import { memberPassSchema, passScanResultSchema } from './contract';
 import { makeMemberPass, makeStaffQr } from './lib/qr';
@@ -18,6 +18,10 @@ import { insertMembership, syncFinanceIndexes } from './test/finance-helpers';
 import { closeTestDb, connectTestDb, testEnv } from './test/helpers';
 import { send } from './test/roster-helpers';
 import { syncXpIndexes } from './test/xp-helpers';
+
+// XP from check-ins and meals is checked on its own here; badges (and their +50 XP) have their own
+// tests in badges.test.ts, so the badge hook is a no-op in this file.
+vi.mock('./services/progress/badges', () => ({ afterBadges: () => async () => undefined }));
 
 type Agent = ReturnType<typeof request.agent>;
 const env = testEnv();

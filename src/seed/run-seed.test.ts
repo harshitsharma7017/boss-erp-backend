@@ -9,6 +9,8 @@ import { Post } from '../models/post';
 import { Report } from '../models/report';
 import { PostLike } from '../models/post-like';
 import { Story } from '../models/story';
+import { BadgeAward } from '../models/badge-award';
+import { BodyMeasurement } from '../models/body-measurement';
 import { User } from '../models/user';
 import { hasPhoneLike } from '../test/assert-no-phone';
 import { login } from '../test/auth-helpers';
@@ -555,5 +557,32 @@ describe('runSeed KPI targets and team work (X-04 phase E)', () => {
     expect(mine.tasks.filter((t: { overdue: boolean }) => t.overdue)).toHaveLength(1);
     expect((await priya.get('/api/staff/me/tasks/open-count')).body.count).toBe(2);
     expect((await priya.get('/api/admin/analytics/kpis')).status).toBe(403);
+  }, 120_000);
+
+  it("seeds Aarav's weekly measurements and every member's badges, silently (phase F)", async () => {
+    const now = new Date('2026-12-18T04:30:00Z');
+    await runSeed(store, now, 'Seed-Password-1');
+    const aarav = (await User.findOne({ firstName: 'Aarav' }).lean())!;
+    const rows = await BodyMeasurement.find({ memberId: aarav._id }).sort({ date: 1 }).lean();
+    expect(rows).toHaveLength(12);
+    expect([rows[0]!.date, rows[0]!.weightKg]).toEqual(['2026-09-29', 82.4]);
+    expect([rows[11]!.date, rows[11]!.weightKg]).toEqual(['2026-12-15', 79.1]);
+    const held = await BadgeAward.distinct('badgeId', { memberId: aarav._id });
+    expect(held).toEqual(expect.arrayContaining(['first_visit', 'tracker_4w', 'down_2kg']));
+    expect(await Notification.countDocuments({ type: 'badge_earned' })).toBe(0);
+    const xp = await mongoose.connection.db!.collection('xp_events').countDocuments({
+      memberId: aarav._id,
+      source: 'badge',
+    });
+    expect(xp).toBeGreaterThan(0);
+
+    const app = createApp({ env: testEnv(), clock: () => now });
+    const agent = request.agent(app);
+    expect((await login(agent, 'aarav@boss.local', 'Seed-Password-1')).status).toBe(200);
+    const progress = await agent.get('/api/members/me/progress');
+    expect(progress.status).toBe(200);
+    expect(progress.body.weightChangeKg).toBe(-3.3);
+    expect(progress.body.badges.earned).toBe(held.length);
+    expect(hasPhoneLike(JSON.stringify(progress.body))).toBe(false);
   }, 120_000);
 });

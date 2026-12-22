@@ -54,6 +54,7 @@ import { buildFixtures } from './fixtures';
 import { mealPhotoExpiry } from './fixtures/diet';
 import { KIND, oid } from './fixtures/ids';
 import { copyVariants, deleteVariants, processSeedImages } from './seed-media';
+import { progressIndexes, seedProgress } from './seed-progress';
 import { remainingIndexes, seedRemaining } from './seed-remaining';
 
 export const DEFAULT_SEED_PASSWORD = 'BossFitness#2026';
@@ -130,6 +131,7 @@ export async function runSeed(
     StaffTarget.syncIndexes(),
     StaffTask.syncIndexes(),
     ...remainingIndexes(),
+    ...progressIndexes(),
   ]);
   const passwordHash = await hashPassword(password); // one shared dev password for every user
   await User.insertMany(f.users.map(({ key: _key, ...u }) => ({ ...u, passwordHash })));
@@ -254,6 +256,7 @@ export async function runSeed(
     { 'attachedTo.type': 'post', 'attachedTo.id': { $in: heldPosts } },
     { $set: { evidenceHold: true } },
   );
+  await seedProgress(now); // measurements and badges, before the XP rebuild counts them
   await seedRemaining(now); // water, club and call settings, call logs, XP and absence alerts
   return f;
 }
