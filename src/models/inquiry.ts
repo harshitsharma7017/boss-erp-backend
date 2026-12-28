@@ -14,6 +14,7 @@ import {
   INQUIRY_TIMES,
   INQUIRY_FOLLOW_UP_NOTE_MAX,
 } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 const followUpSchema = new Schema(
   {
@@ -82,7 +83,10 @@ const inquirySchema = new Schema(
 // Idempotent create (the events pattern).
 inquirySchema.index({ createdBy: 1, clientId: 1 }, { unique: true });
 // One open inquiry per mobile; closed ones never block.
-inquirySchema.index({ phone: 1 }, { unique: true, partialFilterExpression: { open: true } });
+inquirySchema.index(
+  { gymId: 1, phone: 1 },
+  { unique: true, partialFilterExpression: { open: true } },
+);
 // A Meta lead id is imported once, whatever became of the inquiry (partial: most rows have none).
 inquirySchema.index(
   { externalLeadId: 1 },
@@ -93,6 +97,9 @@ inquirySchema.index({ open: 1, followUpOn: 1, _id: 1 }); // Due and the due coun
 inquirySchema.index({ open: 1, createdAt: -1, _id: -1 }); // Open
 inquirySchema.index({ status: 1, closedAt: -1, _id: -1 }); // Enrolled and Lost
 inquirySchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+inquirySchema.plugin(gymScoped);
 
 export const Inquiry = model('Inquiry', inquirySchema);
 /** A lean inquiry row. */

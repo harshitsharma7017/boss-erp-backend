@@ -7,6 +7,7 @@ import { HttpError } from '../lib/http-error';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { CoverRule } from '../models/cover-rule';
 import { Settings } from '../models/settings';
+import { gymMatch } from '../models/plugins/gym-scoped';
 
 export async function loadSettings(session?: mongoose.ClientSession) {
   const settings = await Settings.findOne({ key: 'default' }).session(session ?? null);
@@ -50,10 +51,11 @@ export function settingsRouter(env: Env): Router {
         doc.graceMinutes = input.graceMinutes;
         doc.updatedBy = req.user!.id as never;
         await doc.save({ session });
+        const gym = gymMatch(); // bulkWrite skips the gym plugin
         await CoverRule.bulkWrite(
           input.coverRules.map((r) => ({
             updateOne: {
-              filter: { block: r.block, dayType: r.dayType },
+              filter: { ...gym, block: r.block, dayType: r.dayType },
               update: { $set: { requiredCount: r.requiredCount } },
               upsert: true,
             },

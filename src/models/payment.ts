@@ -2,6 +2,7 @@ import { Schema, Types, model, type ClientSession, type InferSchemaType } from '
 import { MONEY_MAX_PAISE, NOTE_MAX, PAYMENT_METHODS, REFERENCE_MAX } from '../contract';
 import { requiredDate } from './finance-fields';
 import { Membership } from './membership';
+import { gymScoped } from './plugins/gym-scoped';
 
 /** A recorded payment (no gateway). Never deleted: voided with a reason, and the receipt keeps its number. */
 const paymentSchema = new Schema(
@@ -27,6 +28,9 @@ paymentSchema.index({ recordedBy: 1, clientId: 1 }, { unique: true }); // idempo
 paymentSchema.index({ receivedOn: 1 });
 paymentSchema.index({ memberId: 1, receivedOn: -1 });
 paymentSchema.index({ membershipId: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+paymentSchema.plugin(gymScoped);
 
 export const Payment = model('Payment', paymentSchema);
 export type PaymentRow = InferSchemaType<typeof paymentSchema> & {

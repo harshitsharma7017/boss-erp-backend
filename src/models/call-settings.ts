@@ -1,5 +1,6 @@
 import { Schema, model } from 'mongoose';
 import { CALL_LANGS, CALL_SETTINGS_DEFAULT } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 /** The AI receptionist's settings, one row (key `default`). No row means the defaults, which are off. */
 const callSettingsSchema = new Schema(
@@ -23,6 +24,9 @@ const callSettingsSchema = new Schema(
   },
   { collection: 'call_settings', versionKey: false, timestamps: true },
 );
-callSettingsSchema.index({ key: 1 }, { unique: true });
+callSettingsSchema.index({ gymId: 1, key: 1 }, { unique: true });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+callSettingsSchema.plugin(gymScoped);
 
 export const CallSettingsModel = model('CallSettings', callSettingsSchema);

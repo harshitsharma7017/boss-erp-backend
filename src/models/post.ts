@@ -1,6 +1,7 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 import { CONTENT_STATUSES, ROLES } from '../contract';
 import { embeddedMediaSchema } from './embedded-media';
+import { gymScoped } from './plugins/gym-scoped';
 
 export const POST_STATUSES = CONTENT_STATUSES;
 
@@ -34,6 +35,9 @@ postSchema.index(
   { authorId: 1, clientId: 1 },
   { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } },
 );
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+postSchema.plugin(gymScoped);
 
 export const Post = model('Post', postSchema);
 export type PostDoc = InferSchemaType<typeof postSchema> & { id: string };

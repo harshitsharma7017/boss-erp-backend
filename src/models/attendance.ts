@@ -1,5 +1,6 @@
 import { Schema, model } from 'mongoose';
 import { ATTENDANCE_SOURCES, ATTENDANCE_STATUSES } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 const attendanceSchema = new Schema(
   {
@@ -21,5 +22,8 @@ const attendanceSchema = new Schema(
 );
 attendanceSchema.index({ rosterEntryId: 1, segment: 1 }, { unique: true });
 attendanceSchema.index({ date: 1, trainerId: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+attendanceSchema.plugin(gymScoped);
 
 export const Attendance = model('Attendance', attendanceSchema);

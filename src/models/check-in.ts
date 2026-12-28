@@ -1,4 +1,5 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
+import { gymScoped } from './plugins/gym-scoped';
 
 export const CHECK_IN_SOURCES = ['desk', 'pass'] as const;
 
@@ -26,6 +27,9 @@ checkInSchema.index(
 );
 checkInSchema.index({ date: 1, at: -1 });
 checkInSchema.index({ memberId: 1, date: -1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+checkInSchema.plugin(gymScoped);
 
 export const CheckIn = model('CheckIn', checkInSchema);
 export type CheckInDoc = InferSchemaType<typeof checkInSchema> & { id: string };

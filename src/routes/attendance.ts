@@ -30,6 +30,7 @@ import { User } from '../models/user';
 import { loadClubSettings } from '../services/club-settings';
 import { plainSegments } from '../services/roster-week';
 import { loadSettings } from './settings';
+import { scanLocationFor } from '../services/gyms/scan-location';
 
 type AttendanceDoc = InstanceType<typeof Attendance>;
 type EntryDoc = InstanceType<typeof RosterEntry>;
@@ -77,13 +78,18 @@ export function attendanceRouter({ env, clock }: AppContext): Router {
    */
   async function checkStaffQr(qr: string, now: Date): Promise<void> {
     const { staffQrMode } = await loadClubSettings();
-    if (verifyQrPayload(env.SCAN_QR_SECRET, env.SCAN_LOCATION_ID, qr)) {
+    if (verifyQrPayload(env.SCAN_QR_SECRET, await scanLocationFor(env.SCAN_LOCATION_ID), qr)) {
       if (staffQrMode === 'rotating') {
         throw new HttpError(400, 'Scan the code on the front-desk screen', 'static_qr_retired');
       }
       return;
     }
-    const rotating = verifyStaffQr(env.SCAN_QR_SECRET, env.SCAN_LOCATION_ID, qr, now);
+    const rotating = verifyStaffQr(
+      env.SCAN_QR_SECRET,
+      await scanLocationFor(env.SCAN_LOCATION_ID),
+      qr,
+      now,
+    );
     if (staffQrMode !== 'static') {
       if (rotating.ok) return;
       if (rotating.reason === 'expired') {
@@ -170,7 +176,11 @@ export function attendanceRouter({ env, clock }: AppContext): Router {
 
   // The rotating trainer code for the front-desk screen (owner or admin session, like the member kiosk).
   router.get('/display-qr', requireRole('owner', 'admin'), async (_req, res) => {
-    const { payload, expiresAt } = makeStaffQr(env.SCAN_QR_SECRET, env.SCAN_LOCATION_ID, clock());
+    const { payload, expiresAt } = makeStaffQr(
+      env.SCAN_QR_SECRET,
+      await scanLocationFor(env.SCAN_LOCATION_ID),
+      clock(),
+    );
     const svg = await QRCode.toString(payload, {
       type: 'svg',
       margin: 2,
@@ -188,7 +198,7 @@ export function attendanceRouter({ env, clock }: AppContext): Router {
   });
 
   router.get('/qr', requireRole('owner'), async (_req, res) => {
-    const payload = makeQrPayload(env.SCAN_QR_SECRET, env.SCAN_LOCATION_ID);
+    const payload = makeQrPayload(env.SCAN_QR_SECRET, await scanLocationFor(env.SCAN_LOCATION_ID));
     const svg = await QRCode.toString(payload, {
       type: 'svg',
       margin: 2,

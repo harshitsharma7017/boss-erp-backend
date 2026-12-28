@@ -6,6 +6,7 @@ import {
   INQUIRY_GOALS,
   INQUIRY_TIMES,
 } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 export const CALL_LOG_RETENTION_DAYS = 180;
 
@@ -49,5 +50,8 @@ const callLogSchema = new Schema(
 callLogSchema.index({ provider: 1, providerCallId: 1 }, { unique: true });
 callLogSchema.index({ receivedAt: -1, _id: -1 });
 callLogSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+callLogSchema.plugin(gymScoped);
 
 export const CallLog = model('CallLog', callLogSchema);

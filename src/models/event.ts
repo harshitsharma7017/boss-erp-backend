@@ -1,6 +1,7 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { EVENT_STATUSES } from '../contract';
 import { embeddedMediaSchema } from './embedded-media';
+import { gymScoped } from './plugins/gym-scoped';
 
 /** A gym event made by owner or admin. IST date and times; startsAt and endsAt are derived. */
 const eventSchema = new Schema(
@@ -27,6 +28,9 @@ const eventSchema = new Schema(
 eventSchema.index({ status: 1, startsAt: 1, _id: 1 });
 eventSchema.index({ endsAt: 1 });
 eventSchema.index({ createdBy: 1, clientId: 1 }, { unique: true });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+eventSchema.plugin(gymScoped);
 
 export const GymEventModel = model('Event', eventSchema);
 /** A lean event row. */

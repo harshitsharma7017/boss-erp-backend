@@ -1,5 +1,6 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { MONEY_MAX_PAISE, NAME_MAX_CATALOG, PLAN_DURATION_MAX } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 /** A sellable plan: a mode, a whole number of months and a fee in paise. Archived, never deleted. */
 const planSchema = new Schema(
@@ -19,6 +20,9 @@ const planSchema = new Schema(
 planSchema.index({ modeId: 1, nameKey: 1 }, { unique: true });
 planSchema.index({ active: 1, modeId: 1 });
 planSchema.index({ createdBy: 1, clientId: 1 }, { unique: true });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+planSchema.plugin(gymScoped);
 
 export const Plan = model('Plan', planSchema);
 export type PlanRow = InferSchemaType<typeof planSchema> & {

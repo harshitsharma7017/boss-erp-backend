@@ -1,5 +1,6 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { REMINDER_MESSAGE_STATES, RENEWAL_STAGES } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 export const REMINDER_STATUSES = ['claimed', 'sent', 'skipped'] as const;
 
@@ -26,6 +27,9 @@ const renewalReminderSchema = new Schema(
 );
 renewalReminderSchema.index({ membershipId: 1, stage: 1 }, { unique: true }); // the claim
 renewalReminderSchema.index({ memberId: 1, at: -1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+renewalReminderSchema.plugin(gymScoped);
 
 export const RenewalReminder = model('RenewalReminder', renewalReminderSchema);
 export type RenewalReminderRow = InferSchemaType<typeof renewalReminderSchema> & {

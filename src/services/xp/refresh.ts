@@ -13,6 +13,7 @@ import { User } from '../../models/user';
 import { XpEvent } from '../../models/xp-event';
 import { XpStats } from '../../models/xp-stats';
 import type { Notifier } from '../notifier';
+import { gymMatch } from '../../models/plugins/gym-scoped';
 
 export interface XpDeps {
   notifier: Notifier;
@@ -83,10 +84,11 @@ export async function refreshXp(memberId: string, now: Date, deps: XpDeps): Prom
     const stale = stored.filter((e) => !wanted.has(key(e))).map((e) => e._id);
     if (stale.length) await XpEvent.deleteMany({ _id: { $in: stale } }, { session });
     if (desired.length) {
+      const gym = gymMatch(); // bulkWrite skips the gym plugin
       await XpEvent.bulkWrite(
         desired.map((e) => ({
           updateOne: {
-            filter: { memberId: id, source: e.source, ref: e.ref },
+            filter: { ...gym, memberId: id, source: e.source, ref: e.ref },
             update: {
               $setOnInsert: {
                 date: e.date,

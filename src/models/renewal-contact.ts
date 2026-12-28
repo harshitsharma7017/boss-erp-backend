@@ -1,5 +1,6 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { CONTACT_CHANNELS } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 /**
  * A manual contact: staff tapped the WhatsApp, SMS or call link for a member with a renewal due.
@@ -17,6 +18,9 @@ const renewalContactSchema = new Schema(
   { collection: 'renewal_contacts', versionKey: false },
 );
 renewalContactSchema.index({ membershipId: 1, at: -1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+renewalContactSchema.plugin(gymScoped);
 
 export const RenewalContact = model('RenewalContact', renewalContactSchema);
 export type RenewalContactRow = InferSchemaType<typeof renewalContactSchema> & {

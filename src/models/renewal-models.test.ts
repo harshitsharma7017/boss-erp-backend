@@ -85,7 +85,7 @@ describe('renewal_contacts (FIN-12)', () => {
       at,
     });
     expect(Object.keys(row.toObject()).sort()).toEqual(
-      ['_id', 'at', 'by', 'channel', 'memberId', 'membershipId'].sort(),
+      ['_id', 'at', 'by', 'channel', 'gymId', 'memberId', 'membershipId'].sort(),
     );
   });
 

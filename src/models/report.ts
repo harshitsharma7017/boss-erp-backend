@@ -8,6 +8,7 @@ import {
   ROLES,
 } from '../contract';
 import { embeddedMediaSchema } from './embedded-media';
+import { gymScoped } from './plugins/gym-scoped';
 
 /** What was reported, copied when the report is filed so it survives edits, deletes and story expiry. */
 const snapshotSchema = new Schema(
@@ -50,6 +51,9 @@ reportSchema.index(
 reportSchema.index({ reporterId: 1, createdAt: -1 });
 reportSchema.index({ status: 1, createdAt: 1 });
 reportSchema.index({ targetType: 1, targetId: 1, status: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+reportSchema.plugin(gymScoped);
 
 export const Report = model('Report', reportSchema);
 

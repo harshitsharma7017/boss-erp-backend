@@ -1,3 +1,5 @@
+import { TEST_GYM_ID } from './test/gym-scope';
+import { Types } from 'mongoose';
 import { Writable } from 'node:stream';
 import { pino } from 'pino';
 import request from 'supertest';
@@ -196,6 +198,7 @@ describe('POST /check-ins/pass-scan, allowed entry (RB-44)', () => {
 
   it('a member with only a desk check-in reads as source desk (existing rows have no source)', async () => {
     await CheckIn.collection.insertOne({
+      gymId: new Types.ObjectId(TEST_GYM_ID), // raw insert: no gym plugin
       memberId: (await User.findById(memberId))!._id,
       date: '2026-12-10',
       at: new Date('2026-12-10T04:00:00Z'),

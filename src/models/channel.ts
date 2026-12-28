@@ -1,4 +1,5 @@
 import { Schema, model } from 'mongoose';
+import { gymScoped } from './plugins/gym-scoped';
 
 const channelSchema = new Schema(
   {
@@ -9,6 +10,9 @@ const channelSchema = new Schema(
   },
   { collection: 'channels', versionKey: false },
 );
-channelSchema.index({ slug: 1 }, { unique: true });
+channelSchema.index({ gymId: 1, slug: 1 }, { unique: true });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+channelSchema.plugin(gymScoped);
 
 export const Channel = model('Channel', channelSchema);

@@ -1,4 +1,5 @@
 import { Schema, model } from 'mongoose';
+import { gymScoped } from './plugins/gym-scoped';
 
 const segmentSchema = new Schema({ start: String, end: String }, { _id: false });
 
@@ -19,5 +20,8 @@ const rosterEntrySchema = new Schema(
 );
 rosterEntrySchema.index({ trainerId: 1, date: 1 }, { unique: true });
 rosterEntrySchema.index({ date: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+rosterEntrySchema.plugin(gymScoped);
 
 export const RosterEntry = model('RosterEntry', rosterEntrySchema);

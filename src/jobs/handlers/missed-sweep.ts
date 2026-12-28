@@ -3,6 +3,7 @@ import { addDays, todayIst } from '../../domain/roster-rules';
 import { Attendance } from '../../models/attendance';
 import { RosterEntry } from '../../models/roster-entry';
 import { plainSegments } from '../../services/roster-week';
+import { gymMatch } from '../../models/plugins/gym-scoped';
 
 /**
  * Marks every ended segment with no attendance record as missed, for yesterday and today (IST).
@@ -30,10 +31,11 @@ export async function runMissedSweep(now: Date = new Date()): Promise<number> {
   });
   if (missed.length === 0) return 0;
   try {
+    const gym = gymMatch(); // bulkWrite skips the gym plugin
     const result = await Attendance.bulkWrite(
       missed.map((m) => ({
         updateOne: {
-          filter: { rosterEntryId: m.entryId, segment: m.segment },
+          filter: { ...gym, rosterEntryId: m.entryId, segment: m.segment },
           update: {
             $setOnInsert: {
               rosterEntryId: m.entryId,

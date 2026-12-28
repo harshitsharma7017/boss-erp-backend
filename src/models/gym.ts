@@ -12,6 +12,10 @@ const gymSchema = new Schema(
     city: { type: String, trim: true, default: '' },
     address: { type: String, trim: true, default: '' },
     active: { type: Boolean, default: true, required: true },
+    // The location id signed into this gym's check-in codes (BOSS1, BOSS2, BOSS3 and member passes), so a
+    // code from one gym never works at another. The first gym keeps SCAN_LOCATION_ID (printed wall
+    // codes stay valid); a new gym gets its code in lower case.
+    scanLocation: { type: String, trim: true },
   },
   { timestamps: true },
 );

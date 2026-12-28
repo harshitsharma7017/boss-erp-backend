@@ -1,4 +1,5 @@
 import { Schema, model } from 'mongoose';
+import { gymScoped } from './plugins/gym-scoped';
 
 const buddyMatchSchema = new Schema(
   {
@@ -24,5 +25,8 @@ buddyMatchSchema.index(
 );
 buddyMatchSchema.index({ aId: 1, status: 1 });
 buddyMatchSchema.index({ bId: 1, status: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+buddyMatchSchema.plugin(gymScoped);
 
 export const BuddyMatch = model('BuddyMatch', buddyMatchSchema);

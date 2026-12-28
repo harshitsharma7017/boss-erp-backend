@@ -5,6 +5,7 @@ import { campaignKeyOf } from '../../domain/leads/campaign';
 import { todayIst } from '../../domain/roster-rules';
 import { LeadMonthStat } from '../../models/lead-month-stat';
 import { Inquiry } from '../../models/inquiry';
+import { gymMatch } from '../../models/plugins/gym-scoped';
 
 /** The counter an inquiry belongs to: the IST month it was created in, its source and campaign. */
 export interface LeadStatKey {
@@ -134,10 +135,11 @@ export async function rebuildLeadStats(opts: { replace?: boolean } = {}): Promis
       const e = seen.get(`${r.month}|${r.source}|${r.campaignKey}`);
       return e && (e.created > r.created || e.enrolled > r.enrolled);
     }).length;
+    const gym = gymMatch(); // bulkWrite skips the gym plugin
     await LeadMonthStat.bulkWrite(
       rows.map((r) => ({
         updateOne: {
-          filter: { month: r.month, source: r.source, campaignKey: r.campaignKey },
+          filter: { ...gym, month: r.month, source: r.source, campaignKey: r.campaignKey },
           update: {
             $max: { created: r.created, enrolled: r.enrolled },
             $setOnInsert: { campaign: r.campaign },

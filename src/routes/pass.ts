@@ -8,6 +8,7 @@ import { HttpError } from '../lib/http-error';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { passRefFor } from '../services/checkins/pass';
 import { loadClubSettings } from '../services/club-settings';
+import { scanLocationFor } from '../services/gyms/scan-location';
 
 /**
  * The member's own entry pass: a rotating code (30 s steps, accepted for at most 60 s) carrying a random
@@ -35,7 +36,7 @@ export function passRouter({ env, clock }: AppContext): Router {
     const passRef = await passRefFor(req.user!.id);
     const { payload, expiresAt } = makeMemberPass(
       env.SCAN_QR_SECRET,
-      env.SCAN_LOCATION_ID,
+      await scanLocationFor(env.SCAN_LOCATION_ID),
       passRef,
       clock(),
     );

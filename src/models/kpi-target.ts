@@ -1,5 +1,6 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 import { KPI_KEYS } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 /**
  * The owner's target for one KPI in one month. Clearing a target deletes the row. The value's bounds
@@ -14,7 +15,10 @@ const kpiTargetSchema = new Schema(
   },
   { collection: 'kpi_targets', versionKey: false, timestamps: true },
 );
-kpiTargetSchema.index({ month: 1, kpi: 1 }, { unique: true });
+kpiTargetSchema.index({ gymId: 1, month: 1, kpi: 1 }, { unique: true });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+kpiTargetSchema.plugin(gymScoped);
 
 export const KpiTarget = model('KpiTarget', kpiTargetSchema);
 export type KpiTargetRow = InferSchemaType<typeof kpiTargetSchema>;

@@ -1,5 +1,5 @@
 import { Schema, Types, type Aggregate, type Query } from 'mongoose';
-import { requireScope, type GymScope } from '../../lib/gym-context';
+import { currentScope, requireScope, scopedGymId, type GymScope } from '../../lib/gym-context';
 import { HttpError } from '../../lib/http-error';
 
 /** Every query middleware that reads or writes by filter (findById and exists go through findOne). */
@@ -27,6 +27,11 @@ export const isGymScoped = (schema: object): boolean => scopedSchemas.has(schema
 export interface GymScopedOptions {
   /** Users: the owner has no gym and is visible in every gym. */
   ownerExempt?: boolean;
+  /**
+   * Audit log: a write outside one gym (the owner's own account changes) is kept with no gym instead
+   * of failing; reads are still filtered to the gym in scope.
+   */
+  optional?: boolean;
 }
 
 /**
@@ -42,11 +47,13 @@ export function gymScoped(schema: Schema, opts: GymScopedOptions = {}): void {
     schema.add({ gymId: { type: Schema.Types.ObjectId, ref: 'Gym', index: true } });
   }
   // Mongoose accepts a function here (required unless the user is the owner); its typing does not.
-  const required = opts.ownerExempt
-    ? function (this: { role?: string }) {
-        return this.role !== 'owner';
-      }
-    : true;
+  const required = opts.optional
+    ? false
+    : opts.ownerExempt
+      ? function (this: { role?: string }) {
+          return this.role !== 'owner';
+        }
+      : true;
   schema.path('gymId').required(required as boolean);
 
   const filterFor = (gymId: string) => {
@@ -81,6 +88,12 @@ export function gymScoped(schema: Schema, opts: GymScopedOptions = {}): void {
       doc.gymId = undefined;
       return;
     }
+    if (opts.optional) {
+      const scope = currentScope();
+      if (scope?.kind !== 'gym') return;
+      if (doc.gymId == null) doc.gymId = new Types.ObjectId(scope.gymId);
+      return;
+    }
     const scope = requireScope();
     if (scope.kind !== 'gym') return; // all/system: the caller sets gymId (validation requires it)
     if (doc.gymId == null) doc.gymId = new Types.ObjectId(scope.gymId);
@@ -104,4 +117,12 @@ export function gymScoped(schema: Schema, opts: GymScopedOptions = {}): void {
       'unscoped_query',
     );
   });
+}
+
+/**
+ * `{ gymId }` of the one gym in scope, for `bulkWrite` filters and upserts, which skip middleware.
+ * Throws `gym_required` outside a single gym.
+ */
+export function gymMatch(): { gymId: Types.ObjectId } {
+  return { gymId: new Types.ObjectId(scopedGymId()) };
 }

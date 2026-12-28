@@ -1,6 +1,7 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { ASSIGNMENT_REASONS } from '../contract';
 import { nullableDate, requiredDate } from './finance-fields';
+import { gymScoped } from './plugins/gym-scoped';
 
 /**
  * One row per stretch a trainer was assigned to a membership: written on sale, on every reassignment
@@ -23,6 +24,9 @@ const assignmentSchema = new Schema(
 assignmentSchema.index({ trainerId: 1, to: 1, from: -1 });
 assignmentSchema.index({ memberId: 1, at: -1 });
 assignmentSchema.index({ membershipId: 1, to: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+assignmentSchema.plugin(gymScoped);
 
 export const TrainerAssignment = model('TrainerAssignment', assignmentSchema);
 export type TrainerAssignmentRow = InferSchemaType<typeof assignmentSchema> & {

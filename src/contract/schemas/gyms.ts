@@ -42,6 +42,11 @@ export const createGymSchema = z.object({
   code,
   city: z.string().trim().max(60).default(''),
   address: z.string().trim().max(200).default(''),
+  /** Copy this gym's modes, plans, batches and offers into the new gym (MG-13). */
+  copyCatalogFrom: z
+    .string()
+    .regex(/^[0-9a-f]{24}$/)
+    .optional(),
 });
 export type CreateGym = z.input<typeof createGymSchema>;
 
@@ -58,3 +63,7 @@ export type UpdateGym = z.infer<typeof updateGymSchema>;
 
 export const gymResponseSchema = z.object({ gym: gymSchema });
 export type GymResponse = z.infer<typeof gymResponseSchema>;
+
+/** Owner only: move an admin, trainer or member to another gym (MG-09). */
+export const moveGymSchema = z.object({ gymId: z.string().regex(/^[0-9a-f]{24}$/) });
+export type MoveGym = z.infer<typeof moveGymSchema>;

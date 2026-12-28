@@ -1,6 +1,7 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 import { CONTENT_STATUSES, ROLES } from '../contract';
 import { embeddedMediaSchema } from './embedded-media';
+import { gymScoped } from './plugins/gym-scoped';
 
 const storySchema = new Schema(
   {
@@ -28,6 +29,9 @@ storySchema.index(
   { authorId: 1, clientId: 1 },
   { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } },
 );
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+storySchema.plugin(gymScoped);
 
 export const Story = model('Story', storySchema);
 export type StoryDoc = InferSchemaType<typeof storySchema> & { id: string };

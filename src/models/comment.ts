@@ -1,5 +1,6 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 import { CONTENT_STATUSES, ROLES } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 const commentSchema = new Schema(
   {
@@ -31,6 +32,9 @@ commentSchema.index(
   { authorId: 1, clientId: 1 },
   { unique: true, partialFilterExpression: { clientId: { $type: 'string' } } },
 );
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+commentSchema.plugin(gymScoped);
 
 export const Comment = model('Comment', commentSchema);
 export type CommentDoc = InferSchemaType<typeof commentSchema> & { id: string };

@@ -43,7 +43,7 @@ import {
 } from '../contract';
 import type { AppContext } from '../context';
 import { todayIst } from '../domain/roster-rules';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { allowAllGyms, requireAuth, requireRole } from '../middleware/auth';
 import { writeLimit } from '../services/feed/write-limit';
 import { membershipSummary, paymentRows } from '../services/finance/dto';
 import {
@@ -225,7 +225,7 @@ export function adminFinanceRouter(ctx: AppContext): Router {
     res.json(await paymentBody(out));
   });
 
-  router.get('/payments', ...staff, async (req, res) => {
+  router.get('/payments', ...staff, allowAllGyms(), async (req, res) => {
     const query = paymentsQuerySchema.parse(req.query);
     const page = await listPayments(req.user!, query, ctx.clock());
     res.json(
@@ -243,7 +243,7 @@ export function adminFinanceRouter(ctx: AppContext): Router {
 
   // Members console
 
-  router.get('/members', ...staff, async (req, res) => {
+  router.get('/members', ...staff, allowAllGyms(), async (req, res) => {
     const query = membersQuerySchema.parse(req.query);
     const page = await consoleList(query, ctx.clock());
     res.json(membersPageSchema.parse({ members: page.rows, nextCursor: page.nextCursor }));
@@ -284,11 +284,11 @@ export function adminFinanceRouter(ctx: AppContext): Router {
 
   // Renewals: members due (7 days), overdue (30 days) and lapsed. The only list that returns a phone.
 
-  router.get('/renewals/count', ...staff, async (_req, res) => {
+  router.get('/renewals/count', ...staff, allowAllGyms(), async (_req, res) => {
     res.json(renewalCountSchema.parse(await renewalCount(ctx.clock())));
   });
 
-  router.get('/renewals', ...staff, async (req, res) => {
+  router.get('/renewals', ...staff, allowAllGyms(), async (req, res) => {
     const { view } = renewalsQuerySchema.parse(req.query);
     res.json(renewalsListSchema.parse(await renewalList(req.user!, view, ctx.clock())));
   });

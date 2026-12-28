@@ -7,6 +7,7 @@ import {
   NOTE_MAX,
 } from '../contract';
 import { requiredDate } from './finance-fields';
+import { gymScoped } from './plugins/gym-scoped';
 
 /**
  * Something the gym spent money on (owner only). Never deleted: voided with a reason. `channel` and
@@ -35,6 +36,9 @@ expenseSchema.index({ recordedBy: 1, clientId: 1 }, { unique: true }); // idempo
 expenseSchema.index({ date: 1 });
 expenseSchema.index({ category: 1, date: 1 });
 expenseSchema.index({ channel: 1, campaignKey: 1, date: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+expenseSchema.plugin(gymScoped);
 
 export const Expense = model('Expense', expenseSchema);
 export type ExpenseDoc = InferSchemaType<typeof expenseSchema> & {

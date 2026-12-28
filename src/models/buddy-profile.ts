@@ -1,5 +1,6 @@
 import { Schema, model } from 'mongoose';
 import { BUDDY_GOALS, BUDDY_LEVELS, BUDDY_WORKOUT_TYPES } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 const buddyProfileSchema = new Schema(
   {
@@ -17,7 +18,10 @@ const buddyProfileSchema = new Schema(
   },
   { collection: 'buddyProfiles', timestamps: true, versionKey: false },
 );
-buddyProfileSchema.index({ memberId: 1 }, { unique: true });
+buddyProfileSchema.index({ gymId: 1, memberId: 1 }, { unique: true });
 buddyProfileSchema.index({ optedIn: 1, usualSlot: 1, goal: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+buddyProfileSchema.plugin(gymScoped);
 
 export const BuddyProfile = model('BuddyProfile', buddyProfileSchema);

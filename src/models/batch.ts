@@ -1,5 +1,6 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { BATCH_CAPACITY_MAX, NAME_MAX_CATALOG } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 /** A time slot in a mode with a trainer and a capacity. */
 const batchSchema = new Schema(
@@ -22,6 +23,9 @@ const batchSchema = new Schema(
 batchSchema.index({ modeId: 1, active: 1 });
 batchSchema.index({ trainerId: 1 });
 batchSchema.index({ createdBy: 1, clientId: 1 }, { unique: true });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+batchSchema.plugin(gymScoped);
 
 export const Batch = model('Batch', batchSchema);
 export type BatchRow = InferSchemaType<typeof batchSchema> & {

@@ -1,5 +1,6 @@
 import { Schema, model } from 'mongoose';
 import { BOOKING_STATUSES, REMINDER_KINDS, REMINDER_STATUSES } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 export const BOOKING_CANCEL_REASONS = [
   'member',
@@ -44,5 +45,8 @@ bookingSchema.index(
   { matchId: 1, startsAt: 1 },
   { unique: true, partialFilterExpression: { status: 'booked' } },
 );
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+bookingSchema.plugin(gymScoped);
 
 export const Booking = model('Booking', bookingSchema);

@@ -1,3 +1,5 @@
+import { TEST_GYM_ID } from './test/gym-scope';
+import { Types } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { AuditLog } from './models/audit-log';
@@ -63,6 +65,7 @@ describe('moderation queue (B-09)', () => {
     const r2 = await report(third, a);
     // A feed report stays out of the member filter.
     await Report.collection.insertOne({
+      gymId: new Types.ObjectId(TEST_GYM_ID), // raw insert: no gym plugin
       reporterId: k._id,
       targetType: 'post',
       targetId: a._id,

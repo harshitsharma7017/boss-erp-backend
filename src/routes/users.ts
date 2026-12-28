@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import mongoose, { isValidObjectId } from 'mongoose';
-import { createUserSchema, updateMemberDetailsSchema, type Role } from '../contract';
+import { createUserSchema, moveGymSchema, updateMemberDetailsSchema, type Role } from '../contract';
 import type { AppContext } from '../context';
 import { audit } from '../lib/audit';
 import { HttpError } from '../lib/http-error';
@@ -14,6 +14,7 @@ import { User } from '../models/user';
 import { removeFromBuddy } from '../services/buddy/cascade';
 import { createUserAccount, issueTemporaryPassword } from '../services/users/create-user';
 import { userListItem } from '../services/users/dto';
+import { moveUserToGym } from '../services/gyms/move';
 
 export function usersRouter(ctx: AppContext): Router {
   const { env } = ctx;
@@ -78,6 +79,18 @@ export function usersRouter(ctx: AppContext): Router {
       after: { status: 'suspended' },
     });
     res.json({ user: userListItem(target, req.user!) });
+  });
+
+  // Owner only: move someone to another gym (docs/multi-gym-plan.md, MG-09).
+  router.post('/:id/move-gym', requireRole('owner'), async (req, res) => {
+    const { gymId } = moveGymSchema.parse(req.body);
+    const id = String(req.params.id);
+    if (!isValidObjectId(id)) throw HttpError.notFound();
+    await moveUserToGym(req.user!.id, id, gymId, {
+      now: ctx.clock(),
+      notifier: ctx.notifier,
+    });
+    res.status(204).end();
   });
 
   router.post('/:id/activate', async (req, res) => {

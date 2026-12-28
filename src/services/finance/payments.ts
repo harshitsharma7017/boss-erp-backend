@@ -16,8 +16,17 @@ import { Payment, livePaidPaise, syncPaidPaise, type PaymentRow } from '../../mo
 import { User } from '../../models/user';
 import { PAYMENT_PAGE_SIZE } from '../../contract';
 import { isDuplicate, notFound, toOid } from './errors';
+import { runSystem, scopedGymId } from '../../lib/gym-context';
+import { Gym } from '../../models/gym';
 
 type Actor = { id: string; role: Role };
+
+/** The code of the gym in scope, for its receipt series; null when no gym record exists (tests). */
+async function scopedGymCode(): Promise<string | null> {
+  const id = scopedGymId();
+  const gym = await runSystem(() => Gym.findById(id, { code: 1 }).lean().exec());
+  return gym?.code ?? null;
+}
 
 const err = (status: number, message: string, code: string, details?: Record<string, unknown>) =>
   new HttpError(status, message, code, details);
@@ -28,9 +37,10 @@ const err = (status: number, message: string, code: string, details?: Record<str
  */
 export async function ensureReceiptCounter(now: Date): Promise<void> {
   const fy = financialYear(todayIst(now));
+  const code = await scopedGymCode();
   try {
     await Counter.updateOne(
-      { _id: receiptCounterId(fy) },
+      { _id: receiptCounterId(fy, code) },
       { $setOnInsert: { seq: 0 } },
       { upsert: true },
     );
@@ -75,8 +85,9 @@ export async function recordPaymentIn(
     throw err(409, 'That is more than the balance', 'overpayment', { balancePaise: balance });
   }
   const fy = financialYear(today);
+  const code = await scopedGymCode();
   const counter = await Counter.findOneAndUpdate(
-    { _id: receiptCounterId(fy) },
+    { _id: receiptCounterId(fy, code) },
     { $inc: { seq: 1 } },
     { returnDocument: 'after', session: s },
   );
@@ -90,7 +101,7 @@ export async function recordPaymentIn(
         method: input.method,
         reference: input.reference ?? null,
         receivedOn: input.receivedOn,
-        receiptNo: formatReceiptNo(fy, counter.seq),
+        receiptNo: formatReceiptNo(fy, counter.seq, code),
         recordedBy: actor.id,
         clientId: input.clientId,
       },

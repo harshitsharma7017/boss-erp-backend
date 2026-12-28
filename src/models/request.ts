@@ -1,5 +1,6 @@
 import { Schema, model } from 'mongoose';
 import { REQUEST_STATUSES, REQUEST_TYPES } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 const snapSchema = new Schema(
   {
@@ -44,5 +45,8 @@ requestSchema.index(
   { trainerId: 1, date: 1 },
   { unique: true, partialFilterExpression: { status: 'pending' } },
 );
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+requestSchema.plugin(gymScoped);
 
 export const Request = model('Request', requestSchema);

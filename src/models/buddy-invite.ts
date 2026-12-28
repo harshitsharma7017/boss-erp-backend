@@ -1,5 +1,6 @@
 import { Schema, model } from 'mongoose';
 import { BUDDY_INVITE_STATUSES } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 export const INVITE_CANCEL_REASONS = [
   'withdrawn',
@@ -28,6 +29,9 @@ buddyInviteSchema.index(
 buddyInviteSchema.index({ toId: 1, status: 1, createdAt: -1 });
 buddyInviteSchema.index({ fromId: 1, createdAt: -1 });
 buddyInviteSchema.index({ status: 1, expiresAt: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+buddyInviteSchema.plugin(gymScoped);
 
 export const BuddyInvite = model('BuddyInvite', buddyInviteSchema);
 

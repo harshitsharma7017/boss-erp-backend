@@ -1,5 +1,6 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { NAME_MAX_MODE } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 /** A membership mode (Gym, Pilates, ...). The defaults drive the add-member auto-fill. */
 const modeSchema = new Schema(
@@ -16,8 +17,11 @@ const modeSchema = new Schema(
   },
   { collection: 'modes', versionKey: false, timestamps: true },
 );
-modeSchema.index({ nameKey: 1 }, { unique: true });
+modeSchema.index({ gymId: 1, nameKey: 1 }, { unique: true });
 modeSchema.index({ createdBy: 1, clientId: 1 }, { unique: true }); // idempotent create
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+modeSchema.plugin(gymScoped);
 
 export const Mode = model('Mode', modeSchema);
 export type ModeRow = InferSchemaType<typeof modeSchema> & {

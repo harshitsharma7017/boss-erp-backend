@@ -1,6 +1,7 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { TASK_NOTE_MAX, TASK_STATUSES, TASK_TITLE_MAX } from '../contract';
 import { nullableDate } from './finance-fields';
+import { gymScoped } from './plugins/gym-scoped';
 
 /**
  * A staff task on the Plan, In progress, Done board. `doneAt` is set by `doneAtFor` whenever status is
@@ -23,6 +24,9 @@ const staffTaskSchema = new Schema(
 staffTaskSchema.index({ createdBy: 1, clientId: 1 }, { unique: true }); // idempotent create
 staffTaskSchema.index({ assigneeId: 1, status: 1, dueOn: 1 }); // My work and the open count
 staffTaskSchema.index({ status: 1, updatedAt: -1 }); // the board
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+staffTaskSchema.plugin(gymScoped);
 
 export const StaffTask = model('StaffTask', staffTaskSchema);
 export type StaffTaskRow = InferSchemaType<typeof staffTaskSchema> & {

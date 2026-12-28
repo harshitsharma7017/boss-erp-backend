@@ -1,5 +1,6 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { MONEY_MAX_PAISE, STAFF_LABEL_MAX, STAFF_METRICS } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 /**
  * A monthly target for one staff member (admin or trainer). `label` and `manualProgress` are for
@@ -21,6 +22,9 @@ const staffTargetSchema = new Schema(
 );
 staffTargetSchema.index({ staffId: 1, month: 1, metric: 1, labelKey: 1 }, { unique: true });
 staffTargetSchema.index({ month: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+staffTargetSchema.plugin(gymScoped);
 
 export const StaffTarget = model('StaffTarget', staffTargetSchema);
 export type StaffTargetRow = InferSchemaType<typeof staffTargetSchema> & {

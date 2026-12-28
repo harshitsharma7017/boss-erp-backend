@@ -1,4 +1,5 @@
 import { Schema, model } from 'mongoose';
+import { gymScoped } from './plugins/gym-scoped';
 
 const auditLogSchema = new Schema(
   {
@@ -13,5 +14,8 @@ const auditLogSchema = new Schema(
   { collection: 'auditLog', versionKey: false },
 );
 auditLogSchema.index({ entity: 1, entityId: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+auditLogSchema.plugin(gymScoped, { optional: true });
 
 export const AuditLog = model('AuditLog', auditLogSchema);

@@ -8,6 +8,8 @@ import { HttpError } from '../lib/http-error';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { Gym } from '../models/gym';
 import { gymDto } from '../services/gyms/gyms';
+import { provisionGym } from '../services/gyms/provision';
+import { copyCatalog } from '../services/gyms/copy-catalog';
 
 const codeTaken = () => new HttpError(409, 'Another gym already uses that code', 'gym_code_taken');
 
@@ -27,7 +29,10 @@ export function gymsRouter({ env }: AppContext): Router {
   });
 
   router.post('/', requireRole('owner'), async (req, res) => {
-    const body = createGymSchema.parse(req.body);
+    const { copyCatalogFrom, ...body } = createGymSchema.parse(req.body);
+    if (copyCatalogFrom && !(await Gym.exists({ _id: copyCatalogFrom }))) {
+      throw new HttpError(404, 'Unknown gym to copy from', 'gym_not_found');
+    }
     let gym;
     try {
       gym = await Gym.create(body);
@@ -35,6 +40,8 @@ export function gymsRouter({ env }: AppContext): Router {
       if ((err as { code?: number }).code === 11000) throw codeTaken();
       throw err;
     }
+    await provisionGym(gym.id as string); // roster settings, shift types, channels
+    if (copyCatalogFrom) await copyCatalog(copyCatalogFrom, gym.id as string, req.user!.id);
     // The audit log is gym-wise: the new gym's own log records its creation.
     await runInGym(gym.id as string, () =>
       audit({

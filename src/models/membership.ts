@@ -7,6 +7,7 @@ import {
   OFFER_KINDS,
 } from '../contract';
 import { requiredDate } from './finance-fields';
+import { gymScoped } from './plugins/gym-scoped';
 
 const paise = { type: Number, required: true, min: 0, max: MONEY_MAX_PAISE, default: 0 } as const;
 
@@ -86,6 +87,9 @@ membershipSchema.index({ soldOn: 1 });
 membershipSchema.index({ trainerId: 1, endDate: 1 });
 membershipSchema.index({ 'offer.offerId': 1, soldOn: 1 });
 membershipSchema.index({ batchId: 1, endDate: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+membershipSchema.plugin(gymScoped);
 
 export const Membership = model('Membership', membershipSchema);
 export type MembershipRow = InferSchemaType<typeof membershipSchema> & {

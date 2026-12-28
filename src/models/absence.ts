@@ -1,4 +1,5 @@
 import { Schema, model } from 'mongoose';
+import { gymScoped } from './plugins/gym-scoped';
 
 export const ABSENCE_RETENTION_DAYS = 400;
 export const ALERT_STATUSES = ['claimed', 'sent', 'skipped'] as const;
@@ -28,5 +29,8 @@ const absenceSchema = new Schema(
 absenceSchema.index({ memberId: 1, anchorDate: 1 }, { unique: true });
 absenceSchema.index({ alertStatus: 1, alertAt: -1 });
 absenceSchema.index({ createdAt: 1 }, { expireAfterSeconds: ABSENCE_RETENTION_DAYS * 86_400 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+absenceSchema.plugin(gymScoped);
 
 export const Absence = model('Absence', absenceSchema);

@@ -1,6 +1,7 @@
 import { Schema, model, type InferSchemaType, type Types } from 'mongoose';
 import { NAME_MAX_CATALOG, OFFER_KINDS } from '../contract';
 import { requiredDate } from './finance-fields';
+import { gymScoped } from './plugins/gym-scoped';
 
 /** A discount chosen at sale (never automatic). Percent is 1..100; flat is paise. */
 const offerSchema = new Schema(
@@ -21,6 +22,9 @@ const offerSchema = new Schema(
 );
 offerSchema.index({ active: 1, validFrom: 1, validTo: 1 });
 offerSchema.index({ createdBy: 1, clientId: 1 }, { unique: true });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+offerSchema.plugin(gymScoped);
 
 export const Offer = model('Offer', offerSchema);
 export type OfferRow = InferSchemaType<typeof offerSchema> & {

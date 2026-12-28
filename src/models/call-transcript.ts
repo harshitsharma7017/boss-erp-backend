@@ -1,4 +1,5 @@
 import { Schema, model } from 'mongoose';
+import { gymScoped } from './plugins/gym-scoped';
 
 export const CALL_TRANSCRIPT_RETENTION_DAYS = 30;
 
@@ -24,5 +25,8 @@ callTranscriptSchema.index(
   { createdAt: 1 },
   { expireAfterSeconds: CALL_TRANSCRIPT_RETENTION_DAYS * 86400 },
 );
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+callTranscriptSchema.plugin(gymScoped);
 
 export const CallTranscript = model('CallTranscript', callTranscriptSchema);

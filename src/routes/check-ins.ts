@@ -30,6 +30,7 @@ import { loadClubSettings } from '../services/club-settings';
 import { loadAuthors } from '../services/feed/dto';
 import { afterBadges } from '../services/progress/badges';
 import { afterXp } from '../services/xp/refresh';
+import { scanLocationFor } from '../services/gyms/scan-location';
 
 const QR_ERRORS = {
   invalid: [400, 'That is not the check-in code', 'invalid_qr'],
@@ -58,7 +59,12 @@ export function checkInsRouter(ctx: AppContext): Router {
   router.post('/', requireRole('member'), scanLimit, async (req, res) => {
     const { qr } = checkInRequestSchema.parse(req.body);
     const now = clock();
-    const check = verifyDeskQr(env.SCAN_QR_SECRET, env.SCAN_LOCATION_ID, qr, now);
+    const check = verifyDeskQr(
+      env.SCAN_QR_SECRET,
+      await scanLocationFor(env.SCAN_LOCATION_ID),
+      qr,
+      now,
+    );
     if (!check.ok) {
       const [status, message, code] = QR_ERRORS[check.reason];
       throw new HttpError(status, message, code);
@@ -103,7 +109,12 @@ export function checkInsRouter(ctx: AppContext): Router {
   router.post('/pass-scan', requireRole('owner', 'admin'), passScanLimit, async (req, res) => {
     const { qr } = passScanRequestSchema.parse(req.body);
     const now = clock();
-    const check = verifyMemberPass(env.SCAN_QR_SECRET, env.SCAN_LOCATION_ID, qr, now);
+    const check = verifyMemberPass(
+      env.SCAN_QR_SECRET,
+      await scanLocationFor(env.SCAN_LOCATION_ID),
+      qr,
+      now,
+    );
     if (!check.ok) {
       if (check.reason === 'expired') {
         throw new HttpError(
@@ -143,7 +154,11 @@ export function checkInsRouter(ctx: AppContext): Router {
   });
 
   router.get('/display-qr', requireRole('owner', 'admin'), async (_req, res) => {
-    const { payload, expiresAt } = makeDeskQr(env.SCAN_QR_SECRET, env.SCAN_LOCATION_ID, clock());
+    const { payload, expiresAt } = makeDeskQr(
+      env.SCAN_QR_SECRET,
+      await scanLocationFor(env.SCAN_LOCATION_ID),
+      clock(),
+    );
     const svg = await QRCode.toString(payload, {
       type: 'svg',
       margin: 2,

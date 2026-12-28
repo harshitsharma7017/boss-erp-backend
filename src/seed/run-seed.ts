@@ -1,6 +1,7 @@
 import mongoose, { Types } from 'mongoose';
 import { runInGym, runSystem } from '../lib/gym-context';
 import { Gym } from '../models/gym';
+import { carryReceiptCounters } from '../services/gyms/migrate';
 import type { MediaKind } from '../contract';
 import { hashPassword } from '../lib/password';
 import { CoverRule } from '../models/cover-rule';
@@ -249,6 +250,7 @@ async function seedFirstGym(store: MediaStore, now: Date, password: string) {
   await Payment.insertMany(f.finance.payments);
   await TrainerAssignment.insertMany(f.finance.assignments);
   await Counter.insertMany(f.finance.counters);
+  await carryReceiptCounters(SEED_GYM.code); // new receipts continue as BOSS/MAIN/<FY>/…
   await BusinessSettings.insertMany(f.finance.businessSettings);
   await Notification.insertMany(f.finance.notifications);
   await RenewalReminder.insertMany(f.finance.renewalReminders);

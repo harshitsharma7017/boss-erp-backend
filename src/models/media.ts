@@ -1,5 +1,6 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 import { MEDIA_KINDS } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 export const MEDIA_STATUSES = ['pending', 'attached', 'deleted'] as const;
 
@@ -49,6 +50,9 @@ mediaSchema.index({ status: 1, createdAt: 1 });
 mediaSchema.index({ kind: 1, expiresAt: 1 });
 mediaSchema.index({ ownerId: 1, createdAt: -1 });
 mediaSchema.index({ evidenceHold: 1, retainUntil: 1 });
+
+// Gym-wise (docs/multi-gym-plan.md): filtered to the request's gym, gymId filled on create.
+mediaSchema.plugin(gymScoped);
 
 export const Media = model('Media', mediaSchema);
 export type MediaDoc = InferSchemaType<typeof mediaSchema> & { id: string };
