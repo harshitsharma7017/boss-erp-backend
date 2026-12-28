@@ -1,5 +1,11 @@
 import { Schema, Types, type Aggregate, type Query } from 'mongoose';
-import { currentScope, requireScope, scopedGymId, type GymScope } from '../../lib/gym-context';
+import {
+  currentScope,
+  gymRequired,
+  requireScope,
+  scopedGymId,
+  type GymScope,
+} from '../../lib/gym-context';
 import { HttpError } from '../../lib/http-error';
 
 /** Every query middleware that reads or writes by filter (findById and exists go through findOne). */
@@ -17,6 +23,18 @@ const QUERY_HOOKS = [
   'deleteMany',
   'replaceOne',
 ] as const;
+
+/** Query hooks that change documents: refused in the All gyms view, which is read-only. */
+const WRITE_HOOKS = new Set<string>([
+  'findOneAndUpdate',
+  'findOneAndDelete',
+  'findOneAndReplace',
+  'updateOne',
+  'updateMany',
+  'deleteOne',
+  'deleteMany',
+  'replaceOne',
+]);
 
 const wrongGym = () => new HttpError(403, 'That belongs to another gym', 'wrong_gym');
 
@@ -73,6 +91,7 @@ export function gymScoped(schema: Schema, opts: GymScopedOptions = {}): void {
   for (const hook of QUERY_HOOKS) {
     schema.pre(hook, { document: false, query: true }, function (this: Query<unknown, unknown>) {
       const scope = requireScope();
+      if (scope.kind === 'all' && WRITE_HOOKS.has(hook)) throw gymRequired();
       if (scope.kind === 'gym') this.and([filterFor(scope.gymId)]);
       guardUpdate(this, scope);
     });
@@ -95,7 +114,8 @@ export function gymScoped(schema: Schema, opts: GymScopedOptions = {}): void {
       return;
     }
     const scope = requireScope();
-    if (scope.kind !== 'gym') return; // all/system: the caller sets gymId (validation requires it)
+    if (scope.kind === 'all') throw gymRequired(); // All gyms is read-only: a new record needs one gym
+    if (scope.kind !== 'gym') return; // system: the caller sets gymId (validation requires it)
     if (doc.gymId == null) doc.gymId = new Types.ObjectId(scope.gymId);
     else if (String(doc.gymId) !== scope.gymId) throw wrongGym();
   };

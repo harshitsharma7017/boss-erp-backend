@@ -4,7 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Express } from 'express';
 import { ALL_GYMS, GYM_HEADER } from './contract';
-import { runInGym, runSystem } from './lib/gym-context';
+import { runAllGyms, runInGym, runSystem } from './lib/gym-context';
 import { forEachGym } from './lib/gyms';
 import { BuddyProfile } from './models/buddy-profile';
 import { Gym } from './models/gym';
@@ -222,7 +222,7 @@ describe('receipts are numbered per gym (MG-08)', () => {
 });
 
 describe('the owner: switcher, All gyms, moves and new gyms', () => {
-  it('All gyms adds up the reports and is refused on one-gym screens (MG-04)', async () => {
+  it('All gyms adds up the reports and lists every gym, and refuses writes (MG-04)', async () => {
     const report = async (gym: string) =>
       (
         await (
@@ -233,13 +233,59 @@ describe('the owner: switcher, All gyms, moves and new gyms', () => {
     expect(inB).toBeGreaterThan(0);
     expect(all).toBe(inA + inB);
 
+    // Every read screen lists both gyms: people, inquiries, posts.
+    const names = (res: { body: { users: { firstName: string }[] } }) =>
+      res.body.users.map((u) => u.firstName);
+    for (const owner of [
+      await signIn('owner@boss.test', ALL_GYMS),
+      await signIn('owner@boss.test'), // two gyms, no choice: the same as All gyms
+    ]) {
+      const users = await owner.get('/api/users');
+      expect(users.status).toBe(200);
+      expect(names(users)).toEqual(expect.arrayContaining(['Asha', 'Bina']));
+      const inquiries = await owner.get('/api/admin/inquiries?view=open');
+      expect(inquiries.status).toBe(200);
+      expect(JSON.stringify(inquiries.body)).toContain(data.bInquiry);
+      expect((await owner.get('/api/auth/me')).status).toBe(200);
+    }
+    // One gym still sees only itself.
+    expect(names(await (await signIn('owner@boss.test', A)).get('/api/users'))).not.toContain(
+      'Bina',
+    );
+
+    // A write needs one gym: which gym would the new record belong to?
     const owner = await signIn('owner@boss.test', ALL_GYMS);
-    const one = await owner.get('/api/admin/inquiries?view=open');
-    expect(one.status).toBe(400);
-    expect(one.body.error.code).toBe('gym_required');
-    const none = await signIn('owner@boss.test'); // two gyms, no choice
-    expect((await none.get('/api/admin/inquiries?view=open')).body.error.code).toBe('gym_required');
-    expect((await none.get('/api/auth/me')).status).toBe(200); // not gym data
+    const made = await owner.post('/api/users', {
+      email: 'nobody@boss.test',
+      firstName: 'Nobody',
+      role: 'member',
+      phone: '+919555500001',
+    });
+    expect(made.status).toBe(400);
+    expect(made.body.error.code).toBe('gym_required');
+    expect(await runSystem(() => User.exists({ email: 'nobody@boss.test' }).exec())).toBeNull();
+  });
+
+  it('All gyms is read-only at the model level too (MG-04)', async () => {
+    await runAllGyms(async () => {
+      expect(await Mode.countDocuments({ nameKey: 'boxing' })).toBe(1); // reads see gym B
+      const refused = { code: 'gym_required' };
+      await expect(
+        Mode.create({
+          name: 'Yoga',
+          nameKey: 'yoga',
+          sortOrder: 1,
+          createdBy: new Types.ObjectId(),
+          updatedBy: new Types.ObjectId(),
+          clientId: 'all-mode',
+        }),
+      ).rejects.toMatchObject(refused);
+      await expect(Mode.updateMany({}, { $set: { sortOrder: 9 } }).exec()).rejects.toMatchObject(
+        refused,
+      );
+      await expect(Mode.deleteOne({ nameKey: 'boxing' }).exec()).rejects.toMatchObject(refused);
+    });
+    expect(await runSystem(() => Mode.countDocuments({ sortOrder: 9 }).exec())).toBe(0);
   });
 
   it('moves a member to another gym and ends their Buddy profile there (MG-09)', async () => {

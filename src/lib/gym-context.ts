@@ -4,10 +4,11 @@ import { HttpError } from './http-error';
 /**
  * Which gym the current request or job works in (docs/multi-gym-plan.md):
  * - `gym`: one gym; every gym-scoped query is filtered to it and new documents get its id;
- * - `all`: the owner's All gyms view (aggregate endpoints only); queries are not filtered;
+ * - `all`: the owner's All gyms view (every read request); queries are not filtered and writes to a
+ *   gym-scoped collection answer `gym_required`;
  * - `system`: login, migrations and jobs that choose their gyms themselves; not filtered;
- * - `none`: the owner chose All gyms (or has several gyms and chose none) on an endpoint that works
- *   on one gym: every gym-scoped query answers 400 `gym_required`.
+ * - `none`: the owner chose All gyms (or has several gyms and chose none) on a write: every
+ *   gym-scoped query answers 400 `gym_required`.
  */
 export type GymScope =
   | { kind: 'gym'; gymId: string }

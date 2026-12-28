@@ -70,14 +70,16 @@ async function resolveScope(
     if (gyms.length === 0) return fallbackScope(); // no gyms at all: only the tests' default gym
   }
   req.allGymsAsked = true;
-  return { kind: 'none' };
+  // All gyms: the owner reads across every gym. A write needs one gym (which gym would a new record
+  // belong to?), so it answers gym_required.
+  return READS.has(req.method) ? { kind: 'all' } : { kind: 'none' };
 }
 
 const gymArchived = () => new HttpError(409, 'This gym is archived and read-only', 'gym_archived');
 
 /**
- * For dashboards and reports only: an owner who asked for All gyms gets totals over every gym.
- * Anyone else keeps their one gym. Put it after requireAuth.
+ * An owner who asked for All gyms gets totals over every gym, also on a non-read route (none today;
+ * every read already runs across all gyms). Anyone else keeps their one gym. Put it after requireAuth.
  */
 export function allowAllGyms(): RequestHandler {
   return (req, _res, next) => {
