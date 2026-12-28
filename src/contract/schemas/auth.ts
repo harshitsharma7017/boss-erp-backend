@@ -47,5 +47,14 @@ export type UpdatePhone = z.infer<typeof updatePhoneSchema>;
 export const authSessionSchema = z.object({
   user: sessionUserSchema,
   mustChangePassword: z.boolean(),
+  /**
+   * Native apps only (request header `X-Boss-Client: native`): the signed session to send as
+   * `Authorization: Bearer`. The web app gets the httpOnly cookie instead and never sees it.
+   */
+  token: z.string().optional(),
 });
 export type AuthSession = z.infer<typeof authSessionSchema>;
+
+/** A 24-hour token that only opens stored images; the native apps add it to image URLs as `?mt=`. */
+export const mediaTokenSchema = z.object({ token: z.string(), expiresAt: z.string() });
+export type MediaToken = z.infer<typeof mediaTokenSchema>;

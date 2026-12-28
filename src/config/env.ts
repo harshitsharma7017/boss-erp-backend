@@ -31,6 +31,16 @@ const envSchema = z
           .map((o) => o.trim().replace(/\/+$/, ''))
           .filter(Boolean),
       ),
+    /** Origins of the Capacitor apps (bearer sessions, no cookies). Android serves https://localhost, iOS capacitor://localhost. */
+    NATIVE_ORIGINS: z
+      .string()
+      .default('capacitor://localhost,https://localhost')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((o) => o.trim().replace(/\/+$/, ''))
+          .filter(Boolean),
+      ),
     /** Parent domain for the session and CSRF cookies (e.g. .example.in). Unset = host-only. */
     COOKIE_DOMAIN: z
       .string()
@@ -49,6 +59,23 @@ const envSchema = z
     VAPID_PUBLIC_KEY: optionalString(),
     VAPID_PRIVATE_KEY: optionalString(),
     VAPID_SUBJECT: optionalString(),
+    /** Native push to Android through FCM HTTP v1: a Firebase service account. All three or none. */
+    FCM_PROJECT_ID: optionalString(),
+    FCM_CLIENT_EMAIL: optionalString(),
+    /** The service account's PEM private key; literal \n sequences are turned into newlines. */
+    FCM_PRIVATE_KEY: optionalString(),
+    /** Native push to iOS through APNs with a .p8 token key. All four or none. */
+    APNS_KEY_ID: optionalString(),
+    APNS_TEAM_ID: optionalString(),
+    /** The .p8 key's PEM text; literal \n sequences are turned into newlines. */
+    APNS_PRIVATE_KEY: optionalString(),
+    /** The iOS app's bundle id, sent as apns-topic. */
+    APNS_BUNDLE_ID: optionalString(),
+    /** true = api.push.apple.com (App Store and TestFlight builds); false = the sandbox (Xcode builds). */
+    APNS_PRODUCTION: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     /** Secret for the gym check-in QR. Required in production; development and test have a default. */
     SCAN_QR_SECRET: optionalString(),
     /** Only `local` is built. S3-compatible storage waits for the owner's provider choice (open question 33). */
@@ -189,6 +216,24 @@ const envSchema = z
       configured: Boolean(env.CALLS_PROVIDER && env.CALLS_WEBHOOK_SECRET),
     },
     pushEnabled: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT),
+    fcm:
+      env.FCM_PROJECT_ID && env.FCM_CLIENT_EMAIL && env.FCM_PRIVATE_KEY
+        ? {
+            projectId: env.FCM_PROJECT_ID,
+            clientEmail: env.FCM_CLIENT_EMAIL,
+            privateKey: env.FCM_PRIVATE_KEY.replace(/\\n/g, '\n'),
+          }
+        : null,
+    apns:
+      env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_PRIVATE_KEY && env.APNS_BUNDLE_ID
+        ? {
+            keyId: env.APNS_KEY_ID,
+            teamId: env.APNS_TEAM_ID,
+            privateKey: env.APNS_PRIVATE_KEY.replace(/\\n/g, '\n'),
+            bundleId: env.APNS_BUNDLE_ID,
+            production: env.APNS_PRODUCTION,
+          }
+        : null,
   }));
 
 export type Env = z.infer<typeof envSchema>;

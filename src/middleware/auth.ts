@@ -3,7 +3,7 @@ import { isValidObjectId } from 'mongoose';
 import type { Role } from '../contract';
 import type { Env } from '../config/env';
 import { HttpError } from '../lib/http-error';
-import { SESSION_COOKIE, verifySession } from '../lib/session';
+import { SESSION_COOKIE, bearerToken, verifySession } from '../lib/session';
 import { User } from '../models/user';
 
 export interface AuthUser {
@@ -34,7 +34,9 @@ export function requireAuth(
   opts: { allowPasswordChange?: boolean } = {},
 ): RequestHandler {
   return async (req, _res, next) => {
-    const token = req.cookies?.[SESSION_COOKIE];
+    // The web app sends the cookie; the native apps send the same signed session as a bearer token.
+    const cookie = req.cookies?.[SESSION_COOKIE];
+    const token = typeof cookie === 'string' ? cookie : bearerToken(req.get('authorization'));
     if (typeof token !== 'string') throw HttpError.unauthorized(NOT_AUTHENTICATED);
     const session = await verifySession(env, token);
     if (!session || !isValidObjectId(session.sub)) throw HttpError.unauthorized(NOT_AUTHENTICATED);

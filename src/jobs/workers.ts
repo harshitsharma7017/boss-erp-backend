@@ -37,6 +37,8 @@ export async function startWorkers(
     | 'VAPID_PUBLIC_KEY'
     | 'VAPID_PRIVATE_KEY'
     | 'VAPID_SUBJECT'
+    | 'fcm'
+    | 'apns'
     | 'MEDIA_STORE'
     | 'MEDIA_DIR'
     | 'mediaPublicBase'

@@ -83,6 +83,9 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'get', path: '/api/push/vapid-public-key', allowed: ANY },
   { method: 'post', path: '/api/push/subscribe', allowed: ANY, body: {} },
   { method: 'delete', path: '/api/push/subscribe', allowed: ANY, body: {} },
+  { method: 'put', path: '/api/push/devices', allowed: ANY, body: {} },
+  { method: 'delete', path: '/api/push/devices', allowed: ANY, body: {} },
+  { method: 'get', path: '/api/auth/media-token', allowed: ANY },
   // Sprint 3: Gym Buddy (members only) and staff member details.
   { method: 'get', path: '/api/buddy/me', allowed: ['member'] },
   { method: 'put', path: '/api/buddy/profile', allowed: ['member'], body: {} },

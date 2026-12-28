@@ -5,6 +5,7 @@ export const REDACT_PATHS = [
   'req.headers.cookie',
   'req.headers.authorization',
   'req.headers["x-csrf-token"]',
+  'req.query.mt',
   'res.headers["set-cookie"]',
   'phone',
   '*.phone',

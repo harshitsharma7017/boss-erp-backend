@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { CookieOptions, RequestHandler, Response } from 'express';
 import type { Env } from '../config/env';
 import { HttpError } from '../lib/http-error';
+import { NATIVE_CLIENT_HEADER, SESSION_COOKIE, bearerToken } from '../lib/session';
 
 export const CSRF_COOKIE = 'csrf';
 export const CSRF_HEADER = 'x-csrf-token';
@@ -37,8 +38,17 @@ function tokensMatch(a: unknown, b: unknown): boolean {
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
 }
 
+/**
+ * A native app request carries no ambient credential: no session cookie, only a bearer token or the
+ * native header, neither of which a browser sends cross-site without CORS approval. CSRF does not apply.
+ */
+const isNativeRequest = (req: Parameters<RequestHandler>[0]) =>
+  req.cookies?.[SESSION_COOKIE] === undefined &&
+  (bearerToken(req.get('authorization')) !== undefined ||
+    req.get(NATIVE_CLIENT_HEADER) === 'native');
+
 export const csrfProtection: RequestHandler = (req, _res, next) => {
-  if (SAFE_METHODS.has(req.method)) return next();
+  if (SAFE_METHODS.has(req.method) || isNativeRequest(req)) return next();
   if (!tokensMatch(req.cookies?.[CSRF_COOKIE], req.get(CSRF_HEADER))) {
     throw new HttpError(403, 'Invalid CSRF token', 'csrf');
   }

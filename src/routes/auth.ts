@@ -1,10 +1,11 @@
-import { Router, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import {
   authSessionSchema,
   changePasswordSchema,
   loginSchema,
   updatePhoneSchema,
+  mediaTokenSchema,
 } from '../contract';
 import type { Env } from '../config/env';
 import { audit } from '../lib/audit';
@@ -15,7 +16,13 @@ import {
   verifyDummy,
   verifyPassword,
 } from '../lib/password';
-import { SESSION_COOKIE, sessionCookieOptions, signSession } from '../lib/session';
+import {
+  NATIVE_CLIENT_HEADER,
+  SESSION_COOKIE,
+  sessionCookieOptions,
+  signMediaToken,
+  signSession,
+} from '../lib/session';
 import { requireAuth } from '../middleware/auth';
 import { CSRF_COOKIE, csrfCookieOptions, setCsrfCookie } from '../middleware/csrf';
 import { User } from '../models/user';
@@ -35,11 +42,14 @@ interface SessionUser {
   mustChangePassword: boolean;
 }
 
-async function startSession(env: Env, res: Response, user: SessionUser) {
+/** The web app gets an httpOnly cookie; a native app (X-Boss-Client: native) gets the token in the body. */
+async function startSession(env: Env, req: Request, res: Response, user: SessionUser) {
   const avatarUrl = await avatarUrlFor(user.avatarMediaId as string | null, env.mediaPublicBase);
   const token = await signSession(env, user);
-  res.cookie(SESSION_COOKIE, token, sessionCookieOptions(env));
+  const native = req.get(NATIVE_CLIENT_HEADER) === 'native';
+  if (!native) res.cookie(SESSION_COOKIE, token, sessionCookieOptions(env));
   return authSessionSchema.parse({
+    ...(native ? { token } : {}),
     user: {
       id: user.id,
       firstName: user.firstName,
@@ -83,8 +93,8 @@ export function authRouter(env: Env): Router {
     const ok = await verifyPassword(user.passwordHash, password);
     if (!ok || user.status !== 'active') throw invalid();
 
-    const body = await startSession(env, res, user);
-    setCsrfCookie(res, env);
+    const body = await startSession(env, req, res, user);
+    if (!body.token) setCsrfCookie(res, env);
     res.json(body);
   });
 
@@ -170,9 +180,16 @@ export function authRouter(env: Env): Router {
         before,
         after: { mustChangePassword: false },
       });
-      res.json(await startSession(env, res, user));
+      res.json(await startSession(env, req, res, user));
     },
   );
+
+  // Native apps: a short-lived token for image URLs, since an <img> cannot send the bearer session.
+  router.get('/media-token', requireAuth(env, { allowPasswordChange: true }), async (req, res) => {
+    const { token, expiresAt } = await signMediaToken(env, req.user!.id);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(mediaTokenSchema.parse({ token, expiresAt: expiresAt.toISOString() }));
+  });
 
   router.post('/logout', (_req, res) => {
     const { maxAge: _maxAge, ...clearOptions } = sessionCookieOptions(env);

@@ -19,7 +19,7 @@ import type { AppContext } from '../context';
 import { UPLOADS_PER_HOUR } from '../domain/feed/constants';
 import { MAX_UPLOAD_BYTES } from '../domain/media/policy';
 import { HttpError } from '../lib/http-error';
-import { SESSION_COOKIE, verifySession } from '../lib/session';
+import { SESSION_COOKIE, verifyMediaToken, verifySession } from '../lib/session';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { Media } from '../models/media';
 import { mediaDto } from '../services/feed/dto';
@@ -122,10 +122,15 @@ export function uploadHandler(
 /** Serves stored photos to any signed-in session. Checks the JWT only (no database read) to stay cheap per image. */
 export function mediaFilesRouter(env: Pick<Env, 'JWT_SECRET'>, root: string): Router {
   const router = Router();
+  // The web app's cookie, or the native apps' media token in ?mt= (an <img> cannot send a bearer).
   const requireMediaSession = async (req: Request, _res: Response, next: NextFunction) => {
     const token = req.cookies?.[SESSION_COOKIE];
-    const session = typeof token === 'string' ? await verifySession(env, token) : null;
-    if (!session) throw HttpError.unauthorized('Not authenticated');
+    const mt = req.query.mt;
+    const ok =
+      typeof token === 'string'
+        ? (await verifySession(env, token)) !== null
+        : typeof mt === 'string' && mt.length <= 2000 && (await verifyMediaToken(env, mt));
+    if (!ok) throw HttpError.unauthorized('Not authenticated');
     next();
   };
   router.use(

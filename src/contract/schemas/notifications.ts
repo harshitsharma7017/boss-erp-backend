@@ -122,6 +122,8 @@ export const unreadCountResponseSchema = z.object({ unreadCount: z.number().int(
 export const vapidKeyResponseSchema = z.object({
   enabled: z.boolean(),
   publicKey: z.string().nullable(),
+  /** Whether the server can push to the native apps (FCM for Android, APNs for iOS). */
+  native: z.object({ android: z.boolean(), ios: z.boolean() }).optional(),
 });
 export type VapidKeyResponse = z.infer<typeof vapidKeyResponseSchema>;
 
@@ -132,3 +134,19 @@ export const pushSubscribeRequestSchema = z.object({
 export type PushSubscribeRequest = z.infer<typeof pushSubscribeRequestSchema>;
 
 export const pushUnsubscribeRequestSchema = z.object({ endpoint: z.string().url().max(2000) });
+
+/** The native apps' push tokens: FCM registration tokens (Android) and APNs device tokens (iOS). */
+export const DEVICE_PLATFORMS = ['android', 'ios'] as const;
+export type DevicePlatform = (typeof DEVICE_PLATFORMS)[number];
+const deviceTokenSchema = z
+  .string()
+  .min(16)
+  .max(4096)
+  .regex(/^[A-Za-z0-9:_.-]+$/, 'Not a device token');
+export const registerDeviceRequestSchema = z.object({
+  platform: z.enum(DEVICE_PLATFORMS),
+  token: deviceTokenSchema,
+});
+export type RegisterDeviceRequest = z.infer<typeof registerDeviceRequestSchema>;
+export const unregisterDeviceRequestSchema = z.object({ token: deviceTokenSchema });
+export type UnregisterDeviceRequest = z.infer<typeof unregisterDeviceRequestSchema>;

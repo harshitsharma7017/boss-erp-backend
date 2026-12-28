@@ -158,12 +158,17 @@ describe('push API (P-03)', () => {
 
   it('exposes the public key only when push is configured', async () => {
     const res = await trainer.get('/api/push/vapid-public-key');
-    expect(res.body).toEqual({ enabled: true, publicKey: 'pub' });
+    expect(res.body).toEqual({
+      enabled: true,
+      publicKey: 'pub',
+      native: { android: false, ios: false },
+    });
     const off = createApp({ env: testEnv() });
     const agent = await loginAs(off, 'trainer');
     expect((await agent.get('/api/push/vapid-public-key')).body).toEqual({
       enabled: false,
       publicKey: null,
+      native: { android: false, ios: false },
     });
   });
 

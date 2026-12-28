@@ -101,7 +101,18 @@ export function createApp({
   };
   const app = express();
   app.disable('x-powered-by');
-  app.use(pinoHttp({ logger }));
+  // The media token rides in image URLs (?mt=); keep it out of request logs.
+  app.use(
+    pinoHttp({
+      logger,
+      serializers: {
+        req: (req: { url?: string }) => ({
+          ...req,
+          url: req.url?.replace(/([?&]mt=)[^&]*/, '$1[redacted]'),
+        }),
+      },
+    }),
+  );
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.set('trust proxy', env.TRUST_PROXY);
   // The public website form: its own CORS (no credentials) and 4 kB parser, no cookies or CSRF.
@@ -111,9 +122,13 @@ export function createApp({
   // Cross-origin web app: only allowlisted origins get CORS headers (with credentials).
   app.use(
     cors({
-      origin: (origin, cb) => cb(null, !!origin && env.WEB_ORIGINS.includes(origin)),
+      origin: (origin, cb) =>
+        cb(
+          null,
+          !!origin && (env.WEB_ORIGINS.includes(origin) || env.NATIVE_ORIGINS.includes(origin)),
+        ),
       credentials: true,
-      allowedHeaders: ['Content-Type', 'X-CSRF-Token'],
+      allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Authorization', 'X-Boss-Client'],
       methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
     }),
   );
