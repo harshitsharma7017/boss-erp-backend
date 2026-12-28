@@ -11,6 +11,8 @@ import { BUSINESS_JOBS, RENEWAL_SWEEP_CRON, runBusinessJob } from './business-jo
 import { createMessageChannel } from '../services/messaging/factory';
 import { Notifier } from '../services/notifier';
 import { BullJobQueue, NOTIFICATIONS_QUEUE, createRedis } from './queue';
+import { runSystem } from '../lib/gym-context';
+import { forEachGym } from '../lib/gyms';
 
 export const ATTENDANCE_QUEUE = 'attendance';
 export const BUDDY_QUEUE = 'buddy';
@@ -56,29 +58,37 @@ export async function startWorkers(
 
   const notifications = new Worker(
     NOTIFICATIONS_QUEUE,
+    // One notification by id; notifications are personal (not gym-scoped), so no gym filter.
     (job: Job<{ notificationId: string }>) =>
-      handlePushJob(job.data, {
-        channels,
-        logger,
-        finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
-      }),
+      runSystem(() =>
+        handlePushJob(job.data, {
+          channels,
+          logger,
+          finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+        }),
+      ),
     { connection, concurrency: 5, ...prefix },
   );
   const attendance = new Worker(
     ATTENDANCE_QUEUE,
     async () => {
-      const marked = await runMissedSweep(new Date());
-      if (marked > 0) logger.info({ marked }, 'missed sweep');
+      // Every sweep runs once per active gym (docs/multi-gym-plan.md, "Jobs").
+      await forEachGym(logger, async (gymId) => {
+        const marked = await runMissedSweep(new Date());
+        if (marked > 0) logger.info({ marked, gymId }, 'missed sweep');
+      });
     },
     { connection, concurrency: 1, ...prefix },
   );
   const buddy = new Worker(
     BUDDY_QUEUE,
     async () => {
-      const r = await runBuddySweep(new Date(), { notifier });
-      if (r.remindersSent + r.remindersSkipped + r.invitesExpired > 0) {
-        logger.info(r, 'buddy sweep');
-      }
+      await forEachGym(logger, async (gymId) => {
+        const r = await runBuddySweep(new Date(), { notifier });
+        if (r.remindersSent + r.remindersSkipped + r.invitesExpired > 0) {
+          logger.info({ ...r, gymId }, 'buddy sweep');
+        }
+      });
     },
     { connection, concurrency: 1, ...prefix },
   );
@@ -86,9 +96,11 @@ export async function startWorkers(
   const feed = new Worker(
     FEED_QUEUE,
     async () => {
-      const r = await runMediaSweep(new Date(), { store });
-      if (r.orphans + r.removed + r.expiredStories + r.expiredMeals + r.held > 0)
-        logger.info(r, 'media sweep');
+      await forEachGym(logger, async (gymId) => {
+        const r = await runMediaSweep(new Date(), { store });
+        if (r.orphans + r.removed + r.expiredStories + r.expiredMeals + r.held > 0)
+          logger.info({ ...r, gymId }, 'media sweep');
+      });
     },
     { connection, concurrency: 1, ...prefix },
   );
@@ -96,7 +108,13 @@ export async function startWorkers(
   const business = new Worker(
     BUSINESS_QUEUE,
     async (job: Job) => {
-      await runBusinessJob(job.name, new Date(), { notifier, channel: messageChannel, logger });
+      await forEachGym(logger, (gymId) =>
+        runBusinessJob(job.name, new Date(), {
+          notifier,
+          channel: messageChannel,
+          logger: gymId ? logger.child({ gymId }) : logger,
+        }),
+      );
     },
     { connection, concurrency: 1, ...prefix },
   );

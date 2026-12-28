@@ -3,6 +3,7 @@ import { markPushSkipped } from '../src/jobs/handlers/push';
 import { runRenewalSweep } from '../src/jobs/handlers/renewal-sweep';
 import { createJobQueue } from '../src/jobs/queue';
 import { connectDb, disconnectDb } from '../src/lib/db';
+import { forEachGym, mergeCounts } from '../src/lib/gyms';
 import { createLogger } from '../src/lib/logger';
 import { createMessageChannel } from '../src/services/messaging/factory';
 import { Notifier } from '../src/services/notifier';
@@ -13,10 +14,16 @@ const env = loadEnv();
 const logger = createLogger(env);
 await connectDb(env.MONGODB_URI);
 const queue = createJobQueue(env, logger, markPushSkipped);
-const result = await runRenewalSweep(
-  new Date(),
-  { notifier: new Notifier(queue, logger), channel: createMessageChannel(env), logger },
-  { anyHour },
+const channel = createMessageChannel(env);
+const result = mergeCounts(
+  await forEachGym(logger, () =>
+    runRenewalSweep(
+      new Date(),
+      { notifier: new Notifier(queue, logger), channel, logger },
+      { anyHour },
+    ),
+  ),
+  { outsideHours: false, sent: 0, skipped: 0, failed: 0 },
 );
 console.log(
   result.outsideHours

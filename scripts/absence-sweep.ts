@@ -3,6 +3,7 @@ import { markPushSkipped } from '../src/jobs/handlers/push';
 import { runAbsenceSweep } from '../src/jobs/handlers/absence-sweep';
 import { createJobQueue } from '../src/jobs/queue';
 import { connectDb, disconnectDb } from '../src/lib/db';
+import { forEachGym, mergeCounts } from '../src/lib/gyms';
 import { createLogger } from '../src/lib/logger';
 import { Notifier } from '../src/services/notifier';
 
@@ -13,10 +14,12 @@ const env = loadEnv();
 const logger = createLogger(env);
 await connectDb(env.MONGODB_URI);
 const queue = createJobQueue(env, logger, markPushSkipped);
-const result = await runAbsenceSweep(
-  new Date(),
-  { notifier: new Notifier(queue, logger), logger },
-  { anyHour },
+// Once per active gym (docs/multi-gym-plan.md, "Jobs").
+const result = mergeCounts(
+  await forEachGym(logger, () =>
+    runAbsenceSweep(new Date(), { notifier: new Notifier(queue, logger), logger }, { anyHour }),
+  ),
+  { outsideHours: false, sent: 0, skipped: 0, failed: 0 },
 );
 console.log(
   result.outsideHours

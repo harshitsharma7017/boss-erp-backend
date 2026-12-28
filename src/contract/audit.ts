@@ -88,5 +88,8 @@ export const AUDIT_ACTIONS = [
   'measurement.staff_create',
   'progress.ai_consent',
   'progress.ai_consent_withdraw',
+  'gym.create',
+  'gym.update',
+  'user.move_gym',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -27,6 +27,8 @@ import { requireAuth } from '../middleware/auth';
 import { CSRF_COOKIE, csrfCookieOptions, setCsrfCookie } from '../middleware/csrf';
 import { User } from '../models/user';
 import { avatarUrlFor } from '../services/profile/avatar';
+import { runSystem } from '../lib/gym-context';
+import { gymRefFor } from '../services/gyms/gyms';
 
 export const LOGIN_MAX_ATTEMPTS = 10;
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -37,6 +39,7 @@ interface SessionUser {
   email: string;
   phone?: string | null;
   avatarMediaId?: unknown;
+  gymId?: unknown;
   role: 'owner' | 'admin' | 'trainer' | 'member';
   tokenVersion: number;
   mustChangePassword: boolean;
@@ -57,6 +60,7 @@ async function startSession(env: Env, req: Request, res: Response, user: Session
       phone: user.phone ?? null,
       avatarUrl,
       role: user.role,
+      gym: user.role === 'owner' ? null : await gymRefFor(user.gymId),
     },
     mustChangePassword: user.mustChangePassword,
   });
@@ -85,7 +89,10 @@ export function authRouter(env: Env): Router {
     const { email, password } = loginSchema.parse(req.body);
     const invalid = () => HttpError.unauthorized('Invalid email or password');
 
-    const user = await User.findOne({ email }).select('+passwordHash +phone');
+    // Sign-in is global by email (any gym); the request's gym comes from the user afterwards.
+    const user = await runSystem(() =>
+      User.findOne({ email }).select('+passwordHash +phone').exec(),
+    );
     if (!user || !user.passwordHash) {
       await verifyDummy(password);
       throw invalid();
@@ -110,11 +117,12 @@ export function authRouter(env: Env): Router {
   });
 
   router.get('/me', requireAuth(env, { allowPasswordChange: true }), async (req, res) => {
-    const { id, firstName, email, phone, role, mustChangePassword, avatarMediaId } = req.user!;
+    const { id, firstName, email, phone, role, mustChangePassword, avatarMediaId, gymId } =
+      req.user!;
     const avatarUrl = await avatarUrlFor(avatarMediaId, env.mediaPublicBase);
     res.json(
       authSessionSchema.parse({
-        user: { id, firstName, email, phone, avatarUrl, role },
+        user: { id, firstName, email, phone, avatarUrl, role, gym: await gymRefFor(gymId) },
         mustChangePassword,
       }),
     );
@@ -149,7 +157,7 @@ export function authRouter(env: Env): Router {
     const avatarUrl = await avatarUrlFor(user.avatarMediaId, env.mediaPublicBase);
     res.json(
       authSessionSchema.parse({
-        user: { id, firstName, email, phone, avatarUrl, role },
+        user: { id, firstName, email, phone, avatarUrl, role, gym: await gymRefFor(user.gymId) },
         mustChangePassword,
       }),
     );

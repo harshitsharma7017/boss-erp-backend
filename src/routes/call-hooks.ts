@@ -2,6 +2,7 @@ import express, { Router, type ErrorRequestHandler } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import type { AppContext } from '../context';
 import { HttpError } from '../lib/http-error';
+import { inPublicGym } from '../lib/gyms';
 import { leadSuppressionKey } from '../lib/lead-suppression';
 import { adapterFor } from '../services/calls/adapters';
 import { ingestCall } from '../services/calls/ingest';
@@ -28,7 +29,7 @@ export function callHooksRouter({ env, clock }: AppContext): Router {
     express.raw({ type: 'application/json', limit: '256kb' }),
   );
 
-  router.post('/:provider', async (req, res) => {
+  router.post('/:provider', inPublicGym(), async (req, res) => {
     const adapter = adapterFor(env);
     if (!adapter || req.params.provider !== env.calls.provider) throw HttpError.notFound();
     const raw: unknown = req.body;

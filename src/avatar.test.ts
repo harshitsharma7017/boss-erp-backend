@@ -75,6 +75,7 @@ describe('PUT /api/users/me/avatar', () => {
       'avatarUrl',
       'email',
       'firstName',
+      'gym',
       'id',
       'phone',
       'role',

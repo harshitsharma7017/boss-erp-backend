@@ -1,11 +1,15 @@
 import { Schema, model, type InferSchemaType } from 'mongoose';
 import { ROLES, USER_STATUSES } from '../contract';
+import { gymScoped } from './plugins/gym-scoped';
 
 export const GENDERS = ['male', 'female', 'other'] as const;
 
 const userSchema = new Schema(
   {
     role: { type: String, enum: ROLES, required: true },
+    // Home gym (docs/multi-gym-plan.md); set for admin, trainer and member, absent for the owner.
+    // Filled and enforced by the gymScoped plugin below.
+    gymId: { type: Schema.Types.ObjectId, ref: 'Gym', index: true, default: undefined },
     firstName: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, trim: true, lowercase: true },
     // Never selected by default; ask for it with .select('+passwordHash') (login, change password).
@@ -81,6 +85,9 @@ const userSchema = new Schema(
     },
   },
 );
+
+// Admins, trainers and members belong to one gym; the owner has none and is seen in every gym.
+userSchema.plugin(gymScoped, { ownerExempt: true });
 
 export type UserDoc = InferSchemaType<typeof userSchema>;
 export const User = model('User', userSchema);

@@ -10,6 +10,7 @@ import {
 import type { AppContext } from '../context';
 import { todayIst } from '../domain/roster-rules';
 import { HttpError } from '../lib/http-error';
+import { inPublicGym } from '../lib/gyms';
 import { leadSuppressionKey } from '../lib/lead-suppression';
 import {
   checkFormToken,
@@ -97,7 +98,7 @@ export function publicRouter({ env, clock }: AppContext): Router {
 
   const perIp15m = limited(15 * 60_000, 5);
   const perIpDay = limited(24 * 3600_000, 20);
-  router.post('/enquiries', perIp15m, perIpDay, async (req, res) => {
+  router.post('/enquiries', perIp15m, perIpDay, inPublicGym(), async (req, res) => {
     const origin = req.get('origin');
     if (!origin || !origins.includes(origin)) {
       throw new HttpError(403, 'Origin not allowed', 'origin_not_allowed');

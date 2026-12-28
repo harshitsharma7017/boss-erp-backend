@@ -1,4 +1,6 @@
-import mongoose from 'mongoose';
+import mongoose, { Types } from 'mongoose';
+import { runInGym, runSystem } from '../lib/gym-context';
+import { Gym } from '../models/gym';
 import type { MediaKind } from '../contract';
 import { hashPassword } from '../lib/password';
 import { CoverRule } from '../models/cover-rule';
@@ -74,15 +76,30 @@ function embed(mediaId: unknown, img: ProcessedImage) {
   };
 }
 
+/** The seeded first gym (docs/multi-gym-plan.md). The same id as the tests' default gym. */
+export const SEED_GYM = {
+  _id: new Types.ObjectId('64b000000000000000000001'),
+  name: 'BOSS Fitness',
+  code: 'MAIN',
+  city: 'Coimbatore',
+} as const;
+
 /** Drops the connected database and inserts the QA test data (04 QA Test Plan, section 2). */
 export async function runSeed(
   store: MediaStore,
   now = new Date(),
   password = DEFAULT_SEED_PASSWORD,
 ) {
-  const f = buildFixtures(now);
   const db = mongoose.connection.db!;
   await db.dropDatabase();
+  await Gym.syncIndexes();
+  await runSystem(() => Gym.create(SEED_GYM));
+  // Everything below belongs to the first gym.
+  return runInGym(String(SEED_GYM._id), () => seedFirstGym(store, now, password));
+}
+
+async function seedFirstGym(store: MediaStore, now: Date, password: string) {
+  const f = buildFixtures(now);
 
   await Promise.all([
     User.syncIndexes(),

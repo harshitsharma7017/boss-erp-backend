@@ -10,6 +10,7 @@ import { User } from '../models/user';
 import { Limiter } from '../services/media/limiter';
 import { processImage } from '../services/media/process-image';
 import { avatarUrlFor } from '../services/profile/avatar';
+import { gymRefFor } from '../services/gyms/gyms';
 import { parseUpload } from './media';
 
 /**
@@ -33,6 +34,7 @@ export function avatarRouter(ctx: AppContext, writes: RequestHandler): Router {
         phone: user.phone ?? null,
         avatarUrl,
         role: user.role,
+        gym: user.role === 'owner' ? null : await gymRefFor(user.gymId),
       },
       mustChangePassword: user.mustChangePassword,
     });

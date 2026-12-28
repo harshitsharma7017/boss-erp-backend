@@ -48,6 +48,8 @@ import { membersRouter } from './routes/members';
 import { notificationsRouter } from './routes/notifications';
 import { passRouter } from './routes/pass';
 import { publicRouter } from './routes/public';
+import { gymsRouter } from './routes/gyms';
+import { startUnscoped } from './lib/gym-context';
 import { adminMeasurementsRouter, progressRouter } from './routes/progress';
 import { planRouter } from './routes/plan';
 import { pushRouter } from './routes/push';
@@ -101,6 +103,7 @@ export function createApp({
   };
   const app = express();
   app.disable('x-powered-by');
+  app.use(startUnscoped); // every request starts with no gym (docs/multi-gym-plan.md)
   // The media token rides in image URLs (?mt=); keep it out of request logs.
   app.use(
     pinoHttp({
@@ -145,6 +148,7 @@ export function createApp({
   // Own profile photo; before /users, whose router is owner/admin only.
   api.use('/users/me/avatar', avatarRouter(ctx, writeLimit(10)));
   api.use('/users', usersRouter(ctx));
+  api.use('/gyms', gymsRouter(ctx));
   api.use('/shift-types', shiftTypesRouter(ctx));
   api.use('/settings', settingsRouter(env));
   api.use('/roster', rosterRouter(ctx));
