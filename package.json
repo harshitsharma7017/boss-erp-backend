@@ -25,6 +25,7 @@
     "job:missed-sweep": "tsx --env-file-if-exists=.env scripts/missed-sweep.ts",
     "job:renewal-sweep": "tsx --env-file-if-exists=.env scripts/renewal-sweep.ts",
     "job:xp-sweep": "tsx --env-file-if-exists=.env scripts/xp-sweep.ts",
+    "whatsapp:templates": "tsx --env-file-if-exists=.env scripts/whatsapp-templates.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
