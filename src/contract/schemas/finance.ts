@@ -30,8 +30,12 @@ export const EXPENSE_CATEGORIES = [
 ] as const;
 /** Where marketing money went. Meta ads spend feeds cost per lead (phase D). */
 export const MARKETING_CHANNELS = ['meta_ads', 'google_ads', 'print', 'other'] as const;
-/** Whether an outside message (WhatsApp or SMS) went with an app reminder. `not_configured` = no provider. */
-export const REMINDER_MESSAGE_STATES = ['not_configured', 'sent', 'failed'] as const;
+/**
+ * Whether an outside message (WhatsApp) went with an app reminder. `not_configured` = no outside
+ * message was attempted (WhatsApp off, or this member could not be messaged).
+ */
+export const REMINDER_MESSAGE_STATES = ['not_configured', 'queued', 'sent', 'failed'] as const;
+export type ReminderMessageState = (typeof REMINDER_MESSAGE_STATES)[number];
 
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export type OfferKind = (typeof OFFER_KINDS)[number];

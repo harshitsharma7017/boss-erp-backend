@@ -908,7 +908,12 @@ describe('finance contract (phase B: renewals and reminders)', () => {
   it('has the four stages and three contact channels', () => {
     expect([...fin.RENEWAL_STAGES]).toEqual(['d7', 'd3', 'd0', 'overdue']);
     expect([...fin.CONTACT_CHANNELS]).toEqual(['whatsapp', 'sms', 'call']);
-    expect([...fin.REMINDER_MESSAGE_STATES]).toEqual(['not_configured', 'sent', 'failed']);
+    expect([...fin.REMINDER_MESSAGE_STATES]).toEqual([
+      'not_configured',
+      'queued',
+      'sent',
+      'failed',
+    ]);
   });
 
   it('the renewals query defaults to due and rejects other views', () => {

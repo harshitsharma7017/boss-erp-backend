@@ -9,9 +9,9 @@ export const REMINDER_STATUSES = ['claimed', 'sent', 'skipped'] as const;
  * the row before it notifies, so a concurrent or repeated sweep finds the duplicate key and sends
  * nothing. A row starts `claimed`, and becomes `sent` once the notification exists; a crash in
  * between leaves it `claimed` (at most once, never shown as sent). `skipped` rows record a stage that
- * was never sent (a late sweep, or a suspended member). `message` says whether an outside message (WhatsApp or SMS) went with the app reminder: it is null
- * on skipped rows and `not_configured` while no provider exists; it is `sent` only when a channel
- * confirmed the send.
+ * was never sent (a late sweep, or a suspended member). `message` says whether a WhatsApp message went
+ * with the app reminder: it is null on skipped rows, `not_configured` when none was attempted, and
+ * `queued` until the job or the delivery webhook makes it `sent` (Meta accepted it) or `failed`.
  */
 const renewalReminderSchema = new Schema(
   {
