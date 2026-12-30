@@ -89,14 +89,21 @@ Rules:
   after); each is claimed once in `renewal_reminders` (unique membership + stage) before the in-app `renewal_reminder`
   notification and push are made, a late sweep sends only the latest due stage (earlier ones are recorded as
   skipped), and renewed, voided and suspended members get nothing. A crash after a claim loses that one reminder (the
-  row stays `claimed`, never shown as sent). There is no WhatsApp or SMS provider: `services/messaging` is a
-  disabled seam, so every reminder records `message: 'not_configured'` and nothing is sent. Staff reach members by
+  row stays `claimed`, never shown as sent). The in-app reminder also goes out on WhatsApp when it is configured (see the
+  WhatsApp bullet); the row's `message` is then `queued`, `sent` or `failed`, otherwise `not_configured`. There is no
+  SMS provider. Staff reach members by
   hand: the web app builds a `wa.me`/`sms:` link from the row's phone and logs the tap with
   `POST /admin/renewals/:membershipId/contacts` (channel `whatsapp`, `sms` or `call`; audited as `renewal.contact`
   with ids and channel only, never the phone or text). `npm run job:renewal-sweep` runs one sweep (`-- --any-hour`
   to ignore the hours, for QA); like every job script it uses `.env`, so never point it at a shared DB by accident.
   Without `REDIS_URL` no pushes are queued, but the lists still work. After pulling this, re-seed dev, e2e and
   staging (`npm run seed`) to get Meera's three sent reminders; Aarav has none, so his first sweep sends `d7`.
+- WhatsApp (`docs/whatsapp-plan.md`): Meta Cloud API over plain `fetch`, off unless the `WHATSAPP_*` variables are
+  set. Sends shift changes, request decisions and membership-end reminders only, from the templates in
+  `src/domain/notifications/whatsapp.ts`; after changing one, get it approved again (`npm run whatsapp:templates`,
+  `-- --check` only reads). One `whatsapp` job per message, at most once: an unclear result is `failed`, never resent.
+  State is on `Notification.whatsapp` and never returned by an API. `WHATSAPP_SEND_TO` limits who can be messaged.
+  Delivery webhook: `/api/hooks/whatsapp`. Tests never reach Meta. Deploy the worker before setting the credentials.
 - Expenses and the monthly finance report (phase C, task 16): owner only (`/admin/expenses`, `GET /admin/analytics/finance?from=YYYY-MM&to=YYYY-MM`,
   at most 24 months, not past the current IST month); admin, trainer and member get 403. Expenses are voided, never deleted; `channel` and
   `campaign` are for marketing only (a marketing row with no channel is stored as `other`). Income = live payments by `receivedOn`
