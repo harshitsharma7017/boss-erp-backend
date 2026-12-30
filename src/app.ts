@@ -63,6 +63,7 @@ import { reportsRouter } from './routes/reports';
 import { trainerClientsRouter } from './routes/trainer-clients';
 import { usersRouter } from './routes/users';
 import { waterRouter } from './routes/water';
+import { whatsappHooksRouter } from './routes/whatsapp-hooks';
 
 export interface AppDeps {
   env: Env;
@@ -105,14 +106,14 @@ export function createApp({
   const app = express();
   app.disable('x-powered-by');
   app.use(startUnscoped); // every request starts with no gym (docs/multi-gym-plan.md)
-  // The media token rides in image URLs (?mt=); keep it out of request logs.
+  // The media token (?mt=) and Meta's webhook verify token ride in URLs; keep them out of logs.
   app.use(
     pinoHttp({
       logger,
       serializers: {
         req: (req: { url?: string }) => ({
           ...req,
-          url: req.url?.replace(/([?&]mt=)[^&]*/, '$1[redacted]'),
+          url: req.url?.replace(/([?&](?:mt|hub\.verify_token)=)[^&]*/g, '$1[redacted]'),
         }),
       },
     }),
@@ -123,6 +124,8 @@ export function createApp({
   app.use('/api/public', publicRouter(ctx));
   // Signed call-provider webhooks: raw body for the signature, no CORS, cookies or CSRF.
   app.use('/api/hooks/calls', callHooksRouter(ctx));
+  // WhatsApp delivery webhook: the same, signed by Meta.
+  app.use('/api/hooks/whatsapp', whatsappHooksRouter(ctx));
   // Cross-origin web app: only allowlisted origins get CORS headers (with credentials).
   app.use(
     cors({
