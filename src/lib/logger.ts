@@ -13,6 +13,16 @@ export const REDACT_PATHS = [
   '*.apiKey',
   '*.GEMINI_API_KEY',
   '*["x-goog-api-key"]',
+  '*.accessToken',
+  '*.appSecret',
+  '*.verifyToken',
+  '*.whatsapp.accessToken',
+  '*.whatsapp.appSecret',
+  '*.whatsapp.verifyToken',
+  '*.WHATSAPP_ACCESS_TOKEN',
+  '*.WHATSAPP_APP_SECRET',
+  '*.WHATSAPP_VERIFY_TOKEN',
+  'req.query["hub.verify_token"]',
 ];
 
 export function createLogger(env: Pick<Env, 'NODE_ENV'>): Logger {

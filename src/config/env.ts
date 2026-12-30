@@ -9,6 +9,8 @@ const optionalString = () =>
 
 const DEV_SCAN_QR_SECRET = 'dev-only-scan-qr-secret-change-me-0123456789';
 
+const sendToList = (v: string) => v.split(',').map((n) => n.trim());
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -118,6 +120,18 @@ const envSchema = z
     ),
     /** Shared secret that signs the call webhook. At least 32 characters; never logged. */
     CALLS_WEBHOOK_SECRET: optionalString(),
+    /** WhatsApp Cloud API (docs/whatsapp-plan.md). The first five together, with REDIS_URL, or none. */
+    WHATSAPP_PHONE_NUMBER_ID: optionalString(),
+    /** Server-only; never logged or returned. */
+    WHATSAPP_ACCESS_TOKEN: optionalString(),
+    /** Signs the delivery webhook. */
+    WHATSAPP_APP_SECRET: optionalString(),
+    /** Chosen by us; Meta sends it back in the webhook handshake. */
+    WHATSAPP_VERIFY_TOKEN: optionalString(),
+    /** "all", or the only numbers (+91..., comma-separated) that may be messaged. */
+    WHATSAPP_SEND_TO: optionalString(),
+    /** Only for `npm run whatsapp:templates`. */
+    WHATSAPP_BUSINESS_ACCOUNT_ID: optionalString(),
     SCAN_LOCATION_ID: z
       .string()
       .min(1)
@@ -176,6 +190,56 @@ const envSchema = z
         message: 'CALLS_WEBHOOK_SECRET must be at least 32 characters',
       });
     }
+    const whatsapp = [
+      env.WHATSAPP_PHONE_NUMBER_ID,
+      env.WHATSAPP_ACCESS_TOKEN,
+      env.WHATSAPP_APP_SECRET,
+      env.WHATSAPP_VERIFY_TOKEN,
+      env.WHATSAPP_SEND_TO,
+    ];
+    if (whatsapp.some(Boolean)) {
+      if (!whatsapp.every(Boolean)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['WHATSAPP_PHONE_NUMBER_ID'],
+          message:
+            'WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN and WHATSAPP_SEND_TO must be set together',
+        });
+      }
+      if (!env.REDIS_URL) {
+        ctx.addIssue({ code: 'custom', path: ['REDIS_URL'], message: 'WhatsApp needs REDIS_URL' });
+      }
+    }
+    for (const name of ['WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN'] as const) {
+      if (env[name] !== undefined && env[name].length < 16) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [name],
+          message: `${name} must be at least 16 characters`,
+        });
+      }
+    }
+    // Easy to mix up with the phone number itself, and both go into request URLs.
+    for (const name of ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_BUSINESS_ACCOUNT_ID'] as const) {
+      if (env[name] !== undefined && !/^\d+$/.test(env[name])) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [name],
+          message: `${name} must be the numeric ID shown in the Meta app, not a phone number`,
+        });
+      }
+    }
+    if (
+      env.WHATSAPP_SEND_TO !== undefined &&
+      env.WHATSAPP_SEND_TO !== 'all' &&
+      !sendToList(env.WHATSAPP_SEND_TO).every((n) => /^\+[1-9]\d{7,14}$/.test(n))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['WHATSAPP_SEND_TO'],
+        message: 'WHATSAPP_SEND_TO must be "all" or a comma-separated list of +91... numbers',
+      });
+    }
     for (const o of env.PUBLIC_SITE_ORIGINS) {
       let ok = false;
       try {
@@ -216,6 +280,22 @@ const envSchema = z
       configured: Boolean(env.CALLS_PROVIDER && env.CALLS_WEBHOOK_SECRET),
     },
     pushEnabled: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT),
+    whatsapp:
+      env.WHATSAPP_PHONE_NUMBER_ID &&
+      env.WHATSAPP_ACCESS_TOKEN &&
+      env.WHATSAPP_APP_SECRET &&
+      env.WHATSAPP_VERIFY_TOKEN &&
+      env.WHATSAPP_SEND_TO
+        ? {
+            phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID,
+            accessToken: env.WHATSAPP_ACCESS_TOKEN,
+            appSecret: env.WHATSAPP_APP_SECRET,
+            verifyToken: env.WHATSAPP_VERIFY_TOKEN,
+            sendTo:
+              env.WHATSAPP_SEND_TO === 'all' ? ('all' as const) : sendToList(env.WHATSAPP_SEND_TO),
+            businessAccountId: env.WHATSAPP_BUSINESS_ACCOUNT_ID ?? null,
+          }
+        : null,
     fcm:
       env.FCM_PROJECT_ID && env.FCM_CLIENT_EMAIL && env.FCM_PRIVATE_KEY
         ? {

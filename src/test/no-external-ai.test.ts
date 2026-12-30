@@ -9,4 +9,8 @@ describe('no-external-ai guard', () => {
       /Blocked/,
     );
   });
+
+  it('WA-18: refuses to call the Meta Graph API', async () => {
+    await expect(fetch('https://graph.facebook.com/v27.0/1/messages')).rejects.toThrow(/Blocked/);
+  });
 });

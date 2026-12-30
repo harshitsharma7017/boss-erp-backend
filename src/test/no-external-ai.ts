@@ -1,5 +1,9 @@
-/** Test setup: any call to a Google AI host fails loudly, so no test can reach the real Gemini API. */
-const BLOCKED = ['generativelanguage.googleapis.com', 'aiplatform.googleapis.com'];
+/** Test setup: any call to a Google AI host or to Meta fails loudly, so no test reaches the real APIs. */
+const BLOCKED = [
+  'generativelanguage.googleapis.com',
+  'aiplatform.googleapis.com',
+  'graph.facebook.com',
+];
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {

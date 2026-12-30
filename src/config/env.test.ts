@@ -200,3 +200,76 @@ describe('remaining-backend env: AI calls (RB-60)', () => {
     ).toThrow(/CALLS_PROVIDER/);
   });
 });
+
+describe('WhatsApp env (WA-02)', () => {
+  const wa = {
+    REDIS_URL: 'redis://x',
+    WHATSAPP_PHONE_NUMBER_ID: '1234567890',
+    WHATSAPP_ACCESS_TOKEN: 'secret-token-value',
+    WHATSAPP_APP_SECRET: 'app-secret-0123456789',
+    WHATSAPP_VERIFY_TOKEN: 'verify-token-0123456789',
+    WHATSAPP_SEND_TO: '+919000000001, +919000000002',
+  };
+  const fails = (over: Record<string, string | undefined>) => {
+    try {
+      loadEnv({ ...base, ...wa, ...over });
+    } catch (e) {
+      return (e as Error).message;
+    }
+    throw new Error('expected the environment to be rejected');
+  };
+
+  it('WA-01: is off when nothing is set, and a WABA id alone is allowed', () => {
+    expect(loadEnv({ ...base }).whatsapp).toBeNull();
+    expect(loadEnv({ ...base, WHATSAPP_BUSINESS_ACCOUNT_ID: '9' }).whatsapp).toBeNull();
+  });
+
+  it('derives the config, with a list or "all"', () => {
+    expect(loadEnv({ ...base, ...wa }).whatsapp).toEqual({
+      phoneNumberId: '1234567890',
+      accessToken: 'secret-token-value',
+      appSecret: 'app-secret-0123456789',
+      verifyToken: 'verify-token-0123456789',
+      sendTo: ['+919000000001', '+919000000002'],
+      businessAccountId: null,
+    });
+    expect(loadEnv({ ...base, ...wa, WHATSAPP_SEND_TO: 'all' }).whatsapp!.sendTo).toBe('all');
+  });
+
+  it('rejects partial config, a missing SEND_TO and missing Redis without echoing values', () => {
+    for (const name of Object.keys(wa)) {
+      const message = fails({ [name]: undefined });
+      expect(message).not.toContain('secret-token-value');
+      expect(message).not.toContain('app-secret-0123456789');
+      expect(message).not.toContain('9000000001');
+    }
+    expect(fails({ WHATSAPP_SEND_TO: '' })).toMatch(/set together/);
+  });
+
+  it.each([
+    'all,+919000000001',
+    'ALL',
+    '919000000001',
+    '+91 90000 00001',
+    '+919000000001,',
+    ',',
+    '*',
+  ])('rejects SEND_TO %j without echoing it', (value) => {
+    const message = fails({ WHATSAPP_SEND_TO: value });
+    expect(message).toContain('WHATSAPP_SEND_TO');
+    expect(message).not.toContain('9000000001');
+  });
+
+  it.each(['+919000000001', '12345/messages', '123 456'])('rejects %j as a Meta id', (value) => {
+    for (const name of ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_BUSINESS_ACCOUNT_ID']) {
+      const message = fails({ [name]: value });
+      expect(message).toContain(`${name} must be the numeric ID`);
+      expect(message).not.toContain(value);
+    }
+  });
+
+  it('wants 16 characters for the app secret and the verify token', () => {
+    expect(fails({ WHATSAPP_APP_SECRET: 'short-one' })).not.toContain('short-one');
+    expect(fails({ WHATSAPP_VERIFY_TOKEN: 'short-two' })).not.toContain('short-two');
+  });
+});
