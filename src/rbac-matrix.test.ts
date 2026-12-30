@@ -16,7 +16,6 @@ import { Membership } from './models/membership';
 import { BuddyProfile } from './models/buddy-profile';
 import { User } from './models/user';
 import { runRenewalSweep } from './jobs/handlers/renewal-sweep';
-import { disabledMessageChannel } from './services/messaging/channel';
 import { Notifier } from './services/notifier';
 import { RecordingJobQueue } from './test/recording-queue';
 import { clearBuddy, memberAgent, seedProfile, syncBuddyIndexes } from './test/buddy-helpers';
@@ -1249,7 +1248,6 @@ describe('FIN-X renewals: no finance or personal data leaks (phase B)', () => {
       const queue = new RecordingJobQueue();
       const swept = await runRenewalSweep(FIN_NOW, {
         notifier: new Notifier(queue),
-        channel: disabledMessageChannel,
       });
       expect(swept.sent).toBe(1);
       const contact = await send(admin, 'post', `/api/admin/renewals/${membership.id}/contacts`, {

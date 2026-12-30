@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMessageChannel } from '../services/messaging/factory';
 import {
   BUSINESS_JOBS,
   RENEWAL_SWEEP_CRON,
@@ -12,7 +11,6 @@ const deps = (): BusinessJobDeps & { warn: ReturnType<typeof vi.fn> } => {
   const warn = vi.fn();
   return {
     notifier: {} as never,
-    channel: createMessageChannel(),
     logger: { warn, info: vi.fn(), error: vi.fn() } as never,
     warn,
   };

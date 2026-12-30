@@ -3,12 +3,14 @@ import type { Logger } from 'pino';
 import type { Env } from '../config/env';
 import { createPushChannel } from '../services/push-channel';
 import { handlePushJob } from './handlers/push';
+import { handleWhatsAppJob } from './handlers/whatsapp';
+import type { NotificationChannel } from '../domain/notifications';
+import { createWhatsAppSender, type WhatsAppSender } from '../services/whatsapp/client';
 import { runBuddySweep } from './handlers/buddy-sweep';
 import { runMediaSweep } from './handlers/media-sweep';
 import { createMediaStore } from '../services/media/factory';
 import { runMissedSweep } from './handlers/missed-sweep';
 import { BUSINESS_JOBS, RENEWAL_SWEEP_CRON, runBusinessJob } from './business-jobs';
-import { createMessageChannel } from '../services/messaging/factory';
 import { Notifier } from '../services/notifier';
 import { BullJobQueue, NOTIFICATIONS_QUEUE, createRedis } from './queue';
 import { runSystem } from '../lib/gym-context';
@@ -22,6 +24,36 @@ export { RENEWAL_SWEEP_CRON };
 export const MEDIA_SWEEP_EVERY_MS = 900_000;
 export const SWEEP_EVERY_MS = 300_000;
 export const BUDDY_SWEEP_EVERY_MS = 60_000;
+
+export interface NotificationJobDeps {
+  channels: NotificationChannel[];
+  /** Null when WhatsApp is off: a queued job is then marked skipped. */
+  sender: WhatsAppSender | null;
+  sendTo: 'all' | string[];
+  logger: Pick<Logger, 'warn' | 'info'>;
+}
+
+/** One job of the notifications queue, by name; an unknown name is logged and ignored. */
+export async function runNotificationJob(
+  job: Pick<Job<{ notificationId: string }>, 'name' | 'data' | 'attemptsMade' | 'opts'>,
+  deps: NotificationJobDeps,
+): Promise<void> {
+  const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+  const { channels, sender, sendTo, logger } = deps;
+  if (job.name === 'push') {
+    await handlePushJob(job.data, { channels, logger, finalAttempt });
+  } else if (job.name === 'whatsapp') {
+    await handleWhatsAppJob(job.data, {
+      sender,
+      sendTo,
+      now: new Date(),
+      logger,
+      finalAttempt,
+    });
+  } else {
+    logger.warn({ job: job.name }, 'unknown notification job ignored');
+  }
+}
 
 export interface RunningWorkers {
   close(): Promise<void>;
@@ -41,6 +73,7 @@ export async function startWorkers(
     | 'VAPID_SUBJECT'
     | 'fcm'
     | 'apns'
+    | 'whatsapp'
     | 'MEDIA_STORE'
     | 'MEDIA_DIR'
     | 'mediaPublicBase'
@@ -54,19 +87,18 @@ export async function startWorkers(
   const channels = [createPushChannel(env)];
   // The buddy sweep creates notifications, so this process needs its own queue to enqueue pushes.
   const pushQueue = new BullJobQueue(env.REDIS_URL, opts.prefix);
-  const notifier = new Notifier(pushQueue, logger);
+  const notifier = new Notifier(pushQueue, logger, { whatsapp: env.whatsapp !== null });
+  const deps: NotificationJobDeps = {
+    channels,
+    sender: env.whatsapp ? createWhatsAppSender(env.whatsapp) : null,
+    sendTo: env.whatsapp?.sendTo ?? [],
+    logger,
+  };
 
   const notifications = new Worker(
     NOTIFICATIONS_QUEUE,
     // One notification by id; notifications are personal (not gym-scoped), so no gym filter.
-    (job: Job<{ notificationId: string }>) =>
-      runSystem(() =>
-        handlePushJob(job.data, {
-          channels,
-          logger,
-          finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
-        }),
-      ),
+    (job: Job<{ notificationId: string }>) => runSystem(() => runNotificationJob(job, deps)),
     { connection, concurrency: 5, ...prefix },
   );
   const attendance = new Worker(
@@ -104,14 +136,12 @@ export async function startWorkers(
     },
     { connection, concurrency: 1, ...prefix },
   );
-  const messageChannel = createMessageChannel();
   const business = new Worker(
     BUSINESS_QUEUE,
     async (job: Job) => {
       await forEachGym(logger, (gymId) =>
         runBusinessJob(job.name, new Date(), {
           notifier,
-          channel: messageChannel,
           logger: gymId ? logger.child({ gymId }) : logger,
         }),
       );

@@ -49,6 +49,22 @@ describe.skipIf(!REDIS_URL)('BullMQ with a real Redis', () => {
       .toBe('skipped');
   });
 
+  it('WA-01: a whatsapp job with WhatsApp off ends skipped', async () => {
+    const notifier = new Notifier(queue, undefined, { whatsapp: true });
+    const ids = await notifier.notify([new Types.ObjectId().toString()], 'request_declined', {
+      requestId: 'r',
+      requestType: 'swap',
+      date: '2027-01-05',
+      note: null,
+    });
+    await notifier.dispatch(ids);
+    await expect
+      .poll(async () => (await Notification.findById(ids[0]))!.whatsapp!.status, {
+        timeout: 10_000,
+      })
+      .toBe('skipped');
+  });
+
   it('registers the missed-sweep scheduler', async () => {
     const q = new Queue(ATTENDANCE_QUEUE, { connection: createRedis(REDIS_URL!), prefix });
     const schedulers = await q.getJobSchedulers();

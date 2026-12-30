@@ -23,7 +23,6 @@ import { GymEventModel } from '../models/event';
 import { Inquiry } from '../models/inquiry';
 import { Notification } from '../models/notification';
 import { runRenewalSweep } from '../jobs/handlers/renewal-sweep';
-import { disabledMessageChannel } from '../services/messaging/channel';
 import { Notifier } from '../services/notifier';
 import { RecordingJobQueue } from '../test/recording-queue';
 import { MealLog } from '../models/meal-log';
@@ -360,7 +359,7 @@ describe('runSeed renewals (X-04 phase B)', () => {
     expect((await owner.get('/api/admin/renewals/count')).body).toEqual({ due: 1, overdue: 1 });
 
     const queue = new RecordingJobQueue();
-    const deps = { notifier: new Notifier(queue), channel: disabledMessageChannel };
+    const deps = { notifier: new Notifier(queue) };
     expect(await runRenewalSweep(now, deps)).toMatchObject({ sent: 2, skipped: 0, failed: 0 });
     expect(await runRenewalSweep(now, deps)).toMatchObject({ sent: 0, skipped: 0 });
     expect(queue.pushes).toHaveLength(2);

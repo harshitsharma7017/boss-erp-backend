@@ -8,5 +8,11 @@ export class RecordingJobQueue implements JobQueue {
     this.pushes.push(notificationId);
   }
 
+  readonly whatsapp: { id: string; delayMs: number }[] = [];
+
+  async enqueueWhatsApp(notificationId: string, delayMs = 0): Promise<void> {
+    this.whatsapp.push({ id: notificationId, delayMs });
+  }
+
   async close(): Promise<void> {}
 }

@@ -7,6 +7,7 @@ import type { Logger } from 'pino';
 import type { Env } from './config/env';
 import type { AppContext } from './context';
 import { markPushSkipped } from './jobs/handlers/push';
+import { markWhatsAppSkipped } from './services/whatsapp/status';
 import { NoopJobQueue, type JobQueue } from './jobs/queue';
 import { createNutritionAi } from './services/diet/ai/factory';
 import type { NutritionAi } from './services/diet/ai/types';
@@ -83,7 +84,7 @@ export interface AppDeps {
 export function createApp({
   env,
   logger = createLogger(env),
-  queue = new NoopJobQueue(logger, markPushSkipped),
+  queue = new NoopJobQueue(logger, markPushSkipped, markWhatsAppSkipped),
   clock = () => new Date(),
   store = createMediaStore(env),
   nutritionAi = createNutritionAi(env, logger),
@@ -94,7 +95,7 @@ export function createApp({
     env,
     logger,
     queue,
-    notifier: new Notifier(queue, logger),
+    notifier: new Notifier(queue, logger, { whatsapp: env.whatsapp !== null }),
     clock,
     store,
     nutritionAi,

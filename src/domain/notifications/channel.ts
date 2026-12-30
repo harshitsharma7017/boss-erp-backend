@@ -11,9 +11,9 @@ export interface SendResult {
   error?: string;
 }
 
-/** A way to reach a user outside the app. Only `push` exists; WhatsApp and SMS are not built. */
+/** Push delivery. WhatsApp has its own job and state (`./whatsapp.ts`); SMS is not built. */
 export interface NotificationChannel {
-  name: 'push' | 'whatsapp' | 'sms';
+  name: 'push';
   enabled(): boolean;
   send(n: NotificationLike): Promise<SendResult>;
 }

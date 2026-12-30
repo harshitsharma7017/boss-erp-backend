@@ -32,7 +32,7 @@ const isDuplicate = (e: unknown) => (e as { code?: number }).code === 11000;
  * renewal sweep: the (member, anchorDate) row is claimed first and only the sweep that claims it
  * notifies, so a rerun or a concurrent sweep sends nothing twice. A crash after the claim loses that
  * one alert (the row stays `claimed`) rather than sending a duplicate. An absence first seen after
- * 7 days is recorded as skipped. Nothing is sent by WhatsApp or SMS: the messaging seam is not used.
+ * 7 days is recorded as skipped. These types are not sent by WhatsApp.
  * `opts.anyHour` is for the one-off script and QA.
  */
 export async function runAbsenceSweep(

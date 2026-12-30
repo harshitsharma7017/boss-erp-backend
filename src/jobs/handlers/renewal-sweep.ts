@@ -12,7 +12,6 @@ import { RenewalReminder } from '../../models/renewal-reminder';
 import { User } from '../../models/user';
 import { isDuplicate } from '../../services/finance/errors';
 import { unrenewedLatest } from '../../services/finance/renewals';
-import type { MessageChannel } from '../../services/messaging/channel';
 import type { Notifier } from '../../services/notifier';
 
 export interface RenewalSweepResult {
@@ -28,8 +27,6 @@ export interface RenewalSweepResult {
 
 export interface RenewalSweepDeps {
   notifier: Notifier;
-  /** Outside message channel (WhatsApp or SMS). Disabled today: reminders then record `not_configured`. */
-  channel: MessageChannel;
   logger?: Pick<Logger, 'error'>;
 }
 
@@ -127,32 +124,12 @@ async function sweepMembership(
     planName: m.plan.name,
   };
   const ids = await deps.notifier.notify([String(m.memberId)], 'renewal_reminder', payload);
-  const message = await sendMessage(deps.channel, {
-    id: ids[0] ?? '',
-    userId: String(m.memberId),
-    payload,
-  });
+  // The row is written before `dispatch` queues the job, so the job's result cannot be lost.
+  const message = deps.notifier.whatsappEnabled ? 'queued' : 'not_configured';
   await RenewalReminder.updateOne(
     { membershipId: m._id, stage },
     { $set: { status: 'sent', notificationId: ids[0] ?? null, message } },
   );
   result.sent += 1;
   await deps.notifier.dispatch(ids);
-}
-
-/**
- * The outside message. `sent` only when a channel confirmed it; a disabled channel, or one that
- * skipped, is `not_configured`; an error is `failed`. Nothing is ever recorded as messaged otherwise.
- */
-async function sendMessage(
-  channel: MessageChannel,
-  n: { id: string; userId: string; payload: RenewalReminderPayload },
-): Promise<'not_configured' | 'sent' | 'failed'> {
-  if (!channel.enabled()) return 'not_configured';
-  try {
-    const r = await channel.send({ ...n, type: 'renewal_reminder' });
-    return r.status === 'sent' ? 'sent' : r.status === 'failed' ? 'failed' : 'not_configured';
-  } catch {
-    return 'failed';
-  }
 }

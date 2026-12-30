@@ -191,3 +191,17 @@ describe('push API (P-03)', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('WA-16 WhatsApp state', () => {
+  it('is never returned by the API', async () => {
+    await Notification.create({
+      userId: trainerId,
+      type: 'request_declined',
+      payload: { requestId: 'r', requestType: 'swap', date: TOMORROW, note: null },
+      whatsapp: { status: 'failed', lastError: 'meta_1 x', messageId: 'wamid.x', at: new Date() },
+    });
+    const res = await trainer.get('/api/notifications').expect(200);
+    expect(res.body.items).toHaveLength(1);
+    expect(JSON.stringify(res.body)).not.toMatch(/whatsapp|wamid|meta_1/i);
+  });
+});

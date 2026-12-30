@@ -5,7 +5,6 @@ import { createJobQueue } from '../src/jobs/queue';
 import { connectDb, disconnectDb } from '../src/lib/db';
 import { forEachGym, mergeCounts } from '../src/lib/gyms';
 import { createLogger } from '../src/lib/logger';
-import { createMessageChannel } from '../src/services/messaging/factory';
 import { Notifier } from '../src/services/notifier';
 
 // Sends the renewal reminders once. Outside 09:00 to 20:59 IST it does nothing unless --any-hour.
@@ -14,15 +13,9 @@ const env = loadEnv();
 const logger = createLogger(env);
 await connectDb(env.MONGODB_URI);
 const queue = createJobQueue(env, logger, markPushSkipped);
-const channel = createMessageChannel(env);
+const notifier = new Notifier(queue, logger, { whatsapp: env.whatsapp !== null });
 const result = mergeCounts(
-  await forEachGym(logger, () =>
-    runRenewalSweep(
-      new Date(),
-      { notifier: new Notifier(queue, logger), channel, logger },
-      { anyHour },
-    ),
-  ),
+  await forEachGym(logger, () => runRenewalSweep(new Date(), { notifier, logger }, { anyHour })),
   { outsideHours: false, sent: 0, skipped: 0, failed: 0 },
 );
 console.log(

@@ -1,11 +1,10 @@
 import type { Types } from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { NotificationEventType } from '../../contract';
 import { Membership } from '../../models/membership';
 import { Notification } from '../../models/notification';
 import { RenewalReminder } from '../../models/renewal-reminder';
 import { User } from '../../models/user';
-import { disabledMessageChannel, type MessageChannel } from '../../services/messaging/channel';
 import { Notifier } from '../../services/notifier';
 import {
   clearFinance,
@@ -21,7 +20,7 @@ import { runRenewalSweep, type RenewalSweepDeps } from './renewal-sweep';
 const at = (iso: string) => new Date(iso);
 const queue = new RecordingJobQueue();
 const notifier = new Notifier(queue);
-const deps = { notifier, channel: disabledMessageChannel };
+const deps = { notifier };
 const sweep = (iso: string, d: Partial<RenewalSweepDeps> = {}) =>
   runRenewalSweep(at(iso), { ...deps, ...d });
 
@@ -42,6 +41,7 @@ beforeAll(async () => {
 afterAll(closeTestDb);
 beforeEach(async () => {
   queue.pushes.length = 0;
+  queue.whatsapp.length = 0;
   await clearFinance();
   await Notification.deleteMany({});
 });
@@ -292,59 +292,35 @@ describe('concurrent sweeps (FIN-11)', () => {
   });
 });
 
-describe('the message channel (FIN-12)', () => {
-  const live = (send: MessageChannel['send']): MessageChannel => ({
-    name: 'whatsapp',
-    enabled: () => true,
-    send,
-  });
-  const run = async (channel: MessageChannel) => {
+describe('the WhatsApp message (FIN-12, WA-12)', () => {
+  const run = async (d: Partial<RenewalSweepDeps> = {}) => {
     const member = await newMember('Aarav');
     const m = await insertMembership(member.id, '2026-12-24');
-    await sweep(D17, { channel });
+    await sweep(D17, d);
     return (await RenewalReminder.findOne({ membershipId: m._id }))!;
   };
 
-  it('records not_configured when no provider exists, and makes no outbound call', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    const send = vi.spyOn(disabledMessageChannel, 'send');
-    const row = await run(disabledMessageChannel);
+  it('WA-01: records not_configured and queues no job while WhatsApp is off', async () => {
+    const row = await run();
     expect(row).toMatchObject({ status: 'sent', message: 'not_configured' });
-    expect(send).not.toHaveBeenCalled();
-    expect(fetchSpy).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
+    expect(queue.whatsapp).toEqual([]);
+    expect((await Notification.findOne())!.whatsapp).toBeNull();
   });
 
-  it('records sent only when the channel confirms it', async () => {
-    const send = vi.fn<MessageChannel['send']>(async () => ({ status: 'sent' }));
-    const row = await run(live(send));
-    expect(row.message).toBe('sent');
-    expect(send).toHaveBeenCalledOnce();
-    expect(send.mock.calls[0]![0]).toMatchObject({ type: 'renewal_reminder' });
-  });
-
-  it('records failed when the channel fails or throws, and not_configured when it skips', async () => {
-    expect((await run(live(async () => ({ status: 'failed', error: 'x' })))).message).toBe(
-      'failed',
-    );
-    await clearFinance();
-    expect(
-      (
-        await run(
-          live(async () => {
-            throw new Error('network');
-          }),
-        )
-      ).message,
-    ).toBe('failed');
-    await clearFinance();
-    expect((await run(live(async () => ({ status: 'skipped' })))).message).toBe('not_configured');
-  });
-
-  it('a failing channel does not stop the in-app reminder', async () => {
-    const row = await run(live(async () => ({ status: 'failed' })));
-    expect(row.status).toBe('sent');
-    expect(await Notification.countDocuments()).toBe(1);
+  it('records queued, with the row written before the job is dispatched', async () => {
+    const rowsAtDispatch: unknown[] = [];
+    class Spy extends Notifier {
+      override async dispatch(ids: string[]): Promise<void> {
+        const row = await RenewalReminder.findOne({ notificationId: ids[0] }).lean();
+        rowsAtDispatch.push(row?.message);
+        await super.dispatch(ids);
+      }
+    }
+    const row = await run({ notifier: new Spy(queue, undefined, { whatsapp: true }) });
+    expect(row).toMatchObject({ status: 'sent', message: 'queued' });
+    expect(rowsAtDispatch).toEqual(['queued']);
+    expect(queue.whatsapp).toEqual([{ id: String(row.notificationId), delayMs: 0 }]);
+    expect(queue.pushes).toEqual([String(row.notificationId)]);
   });
 });
 

@@ -1,5 +1,4 @@
 import type { Logger } from 'pino';
-import type { MessageChannel } from '../services/messaging/channel';
 import type { Notifier } from '../services/notifier';
 import { runAbsenceSweep } from './handlers/absence-sweep';
 import { runBadgeSweep } from './handlers/badge-sweep';
@@ -9,8 +8,6 @@ import { runXpSweep } from './handlers/xp-sweep';
 /** What a business job receives. Every job takes `now`, so tests control the clock. */
 export interface BusinessJobDeps {
   notifier: Notifier;
-  /** Outside message channel (WhatsApp or SMS). Disabled today. */
-  channel: MessageChannel;
   logger: Logger;
 }
 
@@ -31,8 +28,8 @@ export const RENEWAL_SWEEP_CRON = { pattern: '0 9-20 * * *', tz: 'Asia/Kolkata' 
 export const BUSINESS_JOBS: Record<string, BusinessJob> = {
   'renewal-sweep': {
     cron: RENEWAL_SWEEP_CRON,
-    async run(now, { notifier, channel, logger }) {
-      const r = await runRenewalSweep(now, { notifier, channel, logger });
+    async run(now, { notifier, logger }) {
+      const r = await runRenewalSweep(now, { notifier, logger });
       if (r.sent + r.skipped + r.failed > 0) logger.info(r, 'renewal sweep');
     },
   },
